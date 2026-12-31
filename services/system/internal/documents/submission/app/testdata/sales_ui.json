@@ -1,0 +1,620 @@
+{
+  "ui:order": [
+    "organization_name",
+    "shop_name",
+    "sales_type",
+    "teacher_department",
+    "teacher_name",
+    "teacher_days",
+    "leader_department",
+    "leader_grade",
+    "leader_name",
+    "sellers",
+    "ingredient_managers",
+    "cooks",
+    "products",
+    "materials",
+    "suppliers",
+    "storage_place",
+    "storage_teacher_department",
+    "storage_teacher_name",
+    "shop_overview",
+    "cooking_hygiene",
+    "cooking_takeout",
+    "cooking_heating",
+    "cooking_seasoning",
+    "cooking_serving",
+    "cooking_oil",
+    "cooking_leftovers",
+    "allergens_required",
+    "allergens_recommended",
+    "allergens_contamination",
+    "ingredient_labels",
+    "pledge_explained",
+    "pledge_leader",
+    "pledge_ingredient_manager",
+    "pledge_teacher"
+  ],
+  "teacher_department": {
+    "ui:placeholder": "例: 一般教科"
+  },
+  "leader_department": {
+    "ui:placeholder": "例: 情報工学科"
+  },
+  "sellers": {
+    "items": {
+      "ui:order": ["class", "name"],
+      "class": {
+        "ui:placeholder": "例: 4I"
+      }
+    }
+  },
+  "ingredient_managers": {
+    "items": {
+      "ui:order": ["class", "name"],
+      "class": {
+        "ui:placeholder": "例: 4I"
+      }
+    }
+  },
+  "cooks": {
+    "items": {
+      "ui:order": ["class", "name"],
+      "class": {
+        "ui:placeholder": "例: 4I"
+      }
+    }
+  },
+  "products": {
+    "items": {
+      "ui:order": ["name", "unit", "day1_quantity", "day2_quantity"],
+      "name": {
+        "ui:placeholder": "例: たこ焼き"
+      }
+    }
+  },
+  "materials": {
+    "items": {
+      "ui:order": ["name", "quantity"],
+      "name": {
+        "ui:placeholder": "例: 個包装青のり×200"
+      }
+    }
+  },
+  "suppliers": {
+    "items": {
+      "ui:order": [
+        "material_numbers",
+        "store_name",
+        "store_location",
+        "delivery1",
+        "delivery2",
+        "delivery3"
+      ],
+      "material_numbers": {
+        "ui:placeholder": "例: 1,3,5"
+      },
+      "delivery1": {
+        "ui:placeholder": "例: 11/7（土）9時頃"
+      }
+    }
+  },
+  "storage_place": {
+    "ui:placeholder": "例: 本館北棟3階○○室"
+  },
+  "storage_teacher_department": {
+    "ui:placeholder": "例: 一般教科"
+  },
+  "shop_overview": {
+    "ui:placeholder": "例: 調理済み冷凍たこ焼きをフライヤーで揚げて5個/食で販売する。"
+  },
+  "cooking_hygiene": {
+    "ui:placeholder": "例: 三角巾、調理用手袋、マスク、エプロンを身に着け、手洗いと手指消毒をしてから調理する。"
+  },
+  "allergens_contamination": {
+    "ui:placeholder": "例: 冷凍たこ焼き：えび、いか（同じ製造ラインでこれらを含む食品を扱っている）"
+  },
+  "ingredient_labels": {
+    "items": {
+      "ui:order": ["food_name", "file"]
+    }
+  },
+  "ui:print": {
+    "title": "高専祭模擬店販売願（食品・物品）",
+    "blocks": [
+      {
+        "type": "heading",
+        "text": "団体名"
+      },
+      {
+        "type": "table",
+        "widths": [19, 31, 19, 31],
+        "rows": [
+          [
+            {
+              "text": "団体名",
+              "header": true
+            },
+            {
+              "text": "{organization_name}",
+              "align": "center"
+            },
+            {
+              "text": "店名",
+              "header": true
+            },
+            {
+              "text": "{shop_name}",
+              "align": "center"
+            }
+          ],
+          [
+            {
+              "text": "販売形態",
+              "header": true
+            },
+            {
+              "choices": "sales_type",
+              "span": 3
+            }
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "担当教員",
+        "note": "（ご担当の先生は，本紙全項目の内容を把握したうえで，監督をお願いします．）（他の展示・模擬店の兼任はできません．）"
+      },
+      {
+        "type": "table",
+        "widths": [13, 37, 26, 24],
+        "rows": [
+          [
+            {
+              "text": "",
+              "header": true
+            },
+            {
+              "text": "所属",
+              "header": true
+            },
+            {
+              "text": "氏名",
+              "header": true
+            },
+            {
+              "text": "担当日",
+              "header": true
+            }
+          ],
+          [
+            {
+              "text": "主担当",
+              "header": true
+            },
+            {
+              "text": "{teacher_department}",
+              "align": "center"
+            },
+            {
+              "text": "{teacher_name}",
+              "align": "center"
+            },
+            {
+              "text": "{teacher_days}",
+              "align": "center"
+            }
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "団体構成員"
+      },
+      {
+        "type": "notes",
+        "items": ["他模擬店団体との掛け持ち不可"]
+      },
+      {
+        "type": "grid",
+        "perRow": 3,
+        "labelWidth": 19,
+        "rowHeight": 7,
+        "columns": [
+          {
+            "key": "class",
+            "label": "学年・クラス",
+            "width": 24
+          },
+          {
+            "key": "name",
+            "label": "氏名"
+          }
+        ],
+        "groups": [
+          {
+            "label": "責任者",
+            "notes": ["展示出展団体責任者との掛け持ちは不可"],
+            "text": "所属　{leader_department}　　{leader_grade} 年　　氏名　{leader_name}"
+          },
+          {
+            "label": "販売従事者",
+            "notes": ["全団体記入必要", "調理従事者との兼任不可", "3名以上必要"],
+            "field": "sellers",
+            "slots": 9,
+            "required": 3
+          },
+          {
+            "label": "食材管理者",
+            "field": "ingredient_managers",
+            "slots": 3
+          },
+          {
+            "label": "調理従事者",
+            "notes": [
+              "「食品調理販売」団体のみ記入必要",
+              "販売従事者，食材管理者との兼任不可",
+              "4名以上必要"
+            ],
+            "field": "cooks",
+            "slots": 9,
+            "required": 4
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "販売品目及び販売予定数"
+      },
+      {
+        "type": "table",
+        "each": "products",
+        "min": 1,
+        "widths": [40, 20, 20, 20],
+        "head": [
+          [
+            {
+              "text": "販売品目",
+              "header": true
+            },
+            {
+              "text": "1日目",
+              "header": true
+            },
+            {
+              "text": "2日目",
+              "header": true
+            },
+            {
+              "text": "総数",
+              "header": true
+            }
+          ]
+        ],
+        "rows": [
+          [
+            {
+              "text": "{name}"
+            },
+            {
+              "text": "{day1_quantity} {unit}",
+              "align": "center"
+            },
+            {
+              "text": "{day2_quantity} {unit}",
+              "align": "center"
+            },
+            {
+              "text": "{=} {unit}",
+              "sum": ["day1_quantity", "day2_quantity"],
+              "align": "center"
+            }
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "購入材料"
+      },
+      {
+        "type": "notes",
+        "items": [
+          "全団体記入必要",
+          "販売品以外の消耗品（食品提供紙皿，消毒スプレー，ゴミ袋など），レンタル機材等も記入すること",
+          "「販売価格調査票」と同一材料となるよう記入すること"
+        ]
+      },
+      {
+        "type": "grid",
+        "perRow": 3,
+        "rowHeight": 7,
+        "columns": [
+          {
+            "key": "name",
+            "label": "材料名"
+          },
+          {
+            "key": "quantity",
+            "label": "数量",
+            "width": 18
+          }
+        ],
+        "groups": [
+          {
+            "field": "materials",
+            "slots": 30
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "材料購入先",
+        "pageBreak": true
+      },
+      {
+        "type": "notes",
+        "items": [
+          "全団体記入必須",
+          "食中毒等の事故が起こった場合の原因究明のため，材料購入先は最少とすること"
+        ]
+      },
+      {
+        "type": "table",
+        "each": "suppliers",
+        "min": 3,
+        "rowHeight": 8,
+        "widths": [5, 17, 24, 18, 18, 18],
+        "head": [
+          [
+            {
+              "text": "No",
+              "header": true
+            },
+            {
+              "text": "購入材料",
+              "header": true
+            },
+            {
+              "text": "購入店舗・所在地",
+              "header": true
+            },
+            {
+              "text": "納品予定日時①",
+              "header": true
+            },
+            {
+              "text": "納品予定日時②",
+              "header": true
+            },
+            {
+              "text": "納品予定日時③",
+              "header": true
+            }
+          ]
+        ],
+        "rows": [
+          [
+            {
+              "text": "{#}",
+              "align": "center"
+            },
+            {
+              "text": "{material_numbers}",
+              "small": true
+            },
+            {
+              "text": "{store_name}\n{store_location}",
+              "small": true
+            },
+            {
+              "text": "{delivery1}",
+              "small": true
+            },
+            {
+              "text": "{delivery2}",
+              "small": true
+            },
+            {
+              "text": "{delivery3}",
+              "small": true
+            }
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "食材保管場所"
+      },
+      {
+        "type": "notes",
+        "items": [
+          "食品販売団体のみ記入必要．",
+          "模擬店舗で使用する冷蔵または冷凍保存が必要である食材について，調理直前に模擬店舗内クーラーボックスへ移動する前の保管場所を記入すること．",
+          "教員研究室の冷蔵庫での保管をお願いしてください．またその場合，教員の同意が必要です．"
+        ]
+      },
+      {
+        "type": "table",
+        "widths": [19, 31, 19, 31],
+        "rows": [
+          [
+            {
+              "text": "私は高専祭期間中，本紙記載団体に対し，食材の保管場所として私が所有する冷蔵庫を一時的に提供します．",
+              "span": 4,
+              "small": true
+            }
+          ],
+          [
+            {
+              "text": "冷蔵庫設置場所",
+              "header": true
+            },
+            {
+              "text": "{storage_place}",
+              "span": 3
+            }
+          ],
+          [
+            {
+              "text": "所属",
+              "header": true
+            },
+            {
+              "text": "{storage_teacher_department}"
+            },
+            {
+              "text": "氏名",
+              "header": true
+            },
+            {
+              "text": "{storage_teacher_name}"
+            }
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "店舗の概要または調理方法"
+      },
+      {
+        "type": "notes",
+        "items": [
+          "「食品再販売」団体は模擬店舗の概要を，「食品調理販売」団体は模擬店舗の概要に併せて調理方法を記入すること",
+          "調理方法について，次の項目について，もれなく記入すること．また加熱時間や個数について「～等」など，曖昧な記載はしないこと",
+          "①食材を保存場所（クーラーボックス）から取り出すタイミング及び一度に取り出す数量　②加熱調理の方法及び加熱時間　③味付け方法（トッピングの際の刷毛の使用は禁止）　④商品の提供方法　⑤加熱調理の際に油を使用する場合，その交換時期及び廃棄方法　⑥営業1日目に残った食材，調味料等の処理（営業2日目は新品を使うこと）"
+        ]
+      },
+      {
+        "type": "box",
+        "minHeight": 70,
+        "items": [
+          {
+            "label": "（店舗の概要）",
+            "text": "{shop_overview}"
+          },
+          {
+            "label": "（調理方法）",
+            "text": "{cooking_hygiene}"
+          },
+          {
+            "marker": "①",
+            "text": "{cooking_takeout}"
+          },
+          {
+            "marker": "②",
+            "text": "{cooking_heating}"
+          },
+          {
+            "marker": "③",
+            "text": "{cooking_seasoning}"
+          },
+          {
+            "marker": "④",
+            "text": "{cooking_serving}"
+          },
+          {
+            "marker": "⑤",
+            "text": "{cooking_oil}"
+          },
+          {
+            "marker": "⑥",
+            "text": "{cooking_leftovers}"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "含有アレルゲン",
+        "pageBreak": true
+      },
+      {
+        "type": "notes",
+        "items": ["特定原材料 9 品目"]
+      },
+      {
+        "type": "checks",
+        "field": "allergens_required",
+        "perRow": 3
+      },
+      {
+        "type": "notes",
+        "items": ["特定原材料に準ずる 20 品目"]
+      },
+      {
+        "type": "checks",
+        "field": "allergens_recommended",
+        "perRow": 3
+      },
+      {
+        "type": "notes",
+        "items": ["混入の可能性があるアレルゲン"]
+      },
+      {
+        "type": "box",
+        "minHeight": 28,
+        "items": [
+          {
+            "text": "{allergens_contamination}"
+          }
+        ]
+      },
+      {
+        "type": "notes",
+        "items": ["原材料一覧（ここに記載されていない食品を販売ブースに持ち込むことはできません）"]
+      },
+      {
+        "type": "images",
+        "field": "ingredient_labels",
+        "file": "file",
+        "caption": "{#}. {food_name}",
+        "perRow": 2
+      },
+      {
+        "type": "heading",
+        "text": "宣誓",
+        "pageBreak": true
+      },
+      {
+        "type": "pledges",
+        "items": [
+          {
+            "field": "pledge_explained",
+            "text": "この届について，担当教員（教員氏名：{teacher_name}）に十分な説明をし，確認を得ています．"
+          },
+          {
+            "field": "pledge_leader",
+            "text": "私（代表学生氏名：{leader_name}）は教員への説明が十分でなく，確認を得られていないことが発覚した場合，出店取り消し等の指示に従います．また，消費者庁の「加工食品の食物アレルギー表示ハンドブック」を熟読し，理解しました．"
+          },
+          {
+            "field": "pledge_ingredient_manager",
+            "text": "私（食材管理者氏名：{ingredient_managers.name}）は食材の確認が十分でないことが発覚した場合，出店取り消し等の指示に従います．また，消費者庁の「加工食品の食物アレルギー表示ハンドブック」を熟読し，理解しました．"
+          },
+          {
+            "field": "pledge_teacher",
+            "text": "私（教員氏名：{teacher_name}）は高専祭期間中，本紙記載団体の管理責任者として，事故等無いよう指導いたします．"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "審査",
+        "note": "（以下学生記入不要）"
+      },
+      {
+        "type": "reviews",
+        "min": 3,
+        "approval": "記載内容許可",
+        "columns": [
+          {
+            "label": "学生主事補コメント",
+            "roles": ["officer"]
+          },
+          {
+            "label": "学生係コメント",
+            "roles": ["section", "開発用: 模擬店担当者"]
+          }
+        ]
+      }
+    ]
+  }
+}

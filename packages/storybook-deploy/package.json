@@ -1,0 +1,13 @@
+{
+  "name": "@kosensai/storybook-deploy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Storybook を Cloudflare Workers に公開するための wrangler。workerd を Docker のビルドに入れないよう、packages/ui と分けている（Dockerfile でコピーしない）",
+  "type": "module",
+  "scripts": {
+    "deploy": "pnpm --filter @kosensai/ui build-storybook && wrangler deploy --config ../ui/wrangler.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.1"
+  }
+}

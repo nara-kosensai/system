@@ -1,0 +1,1685 @@
+openapi: 3.0.3
+# Kosensai ID（services/accounts）の API。oapi-codegen v2 が 3.0 を対象にしているため 3.0.3 で書く。
+# 各オペレーションに x-authz（認可の宣言）を必ず書く。ないと make generate が失敗する（01-FR-06, SPEC-09）。
+#   x-authz: public                         … 誰でも
+#   x-authz: { action: <操作> }             … internal/authz/port の Actions にある操作だけ
+# 秘密の値を本文で返す操作（セッションの作成など）には x-no-compress: true を書く（SPEC-01 §7。BREACH 対策で圧縮しない）。
+# 再認証（ステップアップ。03-FR-60）が要る操作には x-step-up も書く。
+#   x-step-up: { max_age: <秒>, factors: [passkey, ...], passkey_absent_only: <真偽> }
+# KOS（services/system）の機能（所属・部門・参加など）はここにない。KOS は ID トークンと、この API（管理）を使う。
+info:
+  title: Kosensai ID API
+  version: 0.1.0
+servers:
+  - url: /api/v1
+paths:
+  /meta:
+    get:
+      operationId: getMeta
+      summary: サーバーの版と、使える機能
+      x-authz: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meta' }
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /auth/passkey/options:
+    post:
+      operationId: passkeyLoginOptions
+      summary: パスキーでのログインのチャレンジ（discoverable）
+      tags: [auth]
+      x-authz: public
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/passkey/verify:
+    post:
+      operationId: passkeyLoginVerify
+      summary: パスキーでログインする
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      requestBody: { $ref: '#/components/requestBodies/WebAuthnCredential' }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/microsoft/start:
+    get:
+      operationId: microsoftStart
+      summary: Microsoft でのログイン（または連携）を始める
+      tags: [auth]
+      x-authz: public
+      parameters:
+        - {
+            name: purpose,
+            in: query,
+            schema: { type: string, enum: [login, link], default: login },
+          }
+        - { name: return_to, in: query, schema: { type: string } }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/microsoft/callback:
+    get:
+      operationId: microsoftCallback
+      summary: Microsoft からの戻り
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/google/start:
+    get:
+      operationId: googleStart
+      summary: Google でのログイン（または連携）を始める（設定があるときだけ。決定 2026-12-20）
+      tags: [auth]
+      x-authz: public
+      parameters:
+        - {
+            name: purpose,
+            in: query,
+            schema: { type: string, enum: [login, link], default: login },
+          }
+        - { name: return_to, in: query, schema: { type: string } }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/google/callback:
+    get:
+      operationId: googleCallback
+      summary: Google からの戻り
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/github/start:
+    get:
+      operationId: githubStart
+      summary: GitHub でのログイン（または連携）を始める（設定があるときだけ）
+      tags: [auth]
+      x-authz: public
+      parameters:
+        - {
+            name: purpose,
+            in: query,
+            schema: { type: string, enum: [login, link], default: login },
+          }
+        - { name: return_to, in: query, schema: { type: string } }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/github/callback:
+    get:
+      operationId: githubCallback
+      summary: GitHub からの戻り
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '302': { $ref: '#/components/responses/Redirect' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/dev-login:
+    post:
+      operationId: devLogin
+      summary: 開発用ログイン（開発環境で、明示的に有効にしたときだけ）
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '202':
+          description: 1つ目の要素は済んだ。2つ目の要素（認証アプリ・リカバリーコード）を待つ（ログインは未完了）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecondFactorPending' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/second-factor/totp:
+    post:
+      operationId: secondFactorTotp
+      summary: 2つ目の要素（認証アプリのコード）でログインを完了する（05-FR-10・11）
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 16 }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/second-factor/recovery-code:
+    post:
+      operationId: secondFactorRecoveryCode
+      summary: 2つ目の要素（リカバリーコード）でログインを完了する（05-FR-08・11。使ったことは本人に通知する）
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 32 }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: ログアウトする
+      tags: [auth]
+      x-authz: { action: session:logout }
+      responses:
+        '204': { description: ログアウトした }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/step-up/passkey/options:
+    post:
+      operationId: stepUpPasskeyOptions
+      summary: パスキーでの再認証のチャレンジ
+      tags: [auth]
+      x-authz: { action: session:step-up }
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+        default: { $ref: '#/components/responses/Problem' }
+  /auth/step-up/passkey/verify:
+    post:
+      operationId: stepUpPasskeyVerify
+      summary: パスキーで再認証する（セッションのトークンを作り直す）
+      tags: [auth]
+      x-no-compress: true # セッションの作成（SPEC-01 §7 の BREACH 対策）
+      x-authz: { action: session:step-up }
+      requestBody: { $ref: '#/components/requestBodies/WebAuthnCredential' }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/accounts/{id}/totp-reset:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: requestPersonTotpReset
+      summary: '認証アプリの登録を管理者が解除する申請（管理者。05-FR-16）。リカバリーコードもパスキーもない人だけ。別の管理者が承認すると、登録とリカバリーコードを消し、全セッションを失効させ、本人に通知する'
+      tags: [people]
+      x-authz: { action: accounts:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestTotpResetRequest' }
+      responses:
+        '201':
+          description: 作った二者承認の申請
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/people/search:
+    get:
+      operationId: searchPeople
+      summary: '名前かメールに含まれる人を探す（管理者だけ。認証アプリの解除の対象を選ぶため）。退会した人は出さない。2文字以上'
+      tags: [people]
+      x-authz: { action: accounts:admin }
+      parameters:
+        - {
+            name: q,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 2, maxLength: 100 },
+          }
+      responses:
+        '200':
+          description: 見つかった人（名前の順。20件まで）
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PersonHit' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/dual-control:
+    get:
+      operationId: listDualControl
+      summary: '決まっていない二者承認の申請の一覧（管理者）'
+      tags: [people]
+      x-authz: { action: accounts:admin }
+      responses:
+        '200':
+          description: 申請の一覧（古い順に200件まで）
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DualRequest' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/dual-control/{id}/approve:
+    post:
+      operationId: approveDualControl
+      summary: '二者承認の申請を承認し、操作を行う（申請した人以外の管理者。03-FR-65）'
+      tags: [people]
+      x-authz: { action: accounts:admin }
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: 承認して操作を行った }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/dual-control/{id}/reject:
+    post:
+      operationId: rejectDualControl
+      summary: '二者承認の申請を却下する（管理者。操作は行わない）'
+      tags: [people]
+      x-authz: { action: accounts:admin }
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: 却下した }
+        default: { $ref: '#/components/responses/Problem' }
+  /me:
+    get:
+      operationId: getMe
+      summary: ログイン中の自分（ID 基盤の情報と、2つ目の確認を登録しているか）
+      tags: [me]
+      x-authz: { action: me:read }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/totp:begin:
+    post:
+      operationId: beginTotp
+      summary: 2段階認証（認証アプリ）の登録を始める（未確定。QR と手入力のキーを返す。SPEC-05 の 05-FR-03）
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TotpBegin' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/totp:confirm:
+    post:
+      operationId: confirmTotp
+      summary: 認証アプリのコードで登録を確定し、リカバリーコードを一度だけ返す（05-FR-08）
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 6, maxLength: 6 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryCodes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/totp:
+    delete:
+      operationId: deleteTotp
+      summary: 2段階認証を解除する（本人のステップアップが要る。05-FR-15）
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      x-step-up: { max_age: 300, factors: [passkey, totp] }
+      responses:
+        '204': { description: 解除した }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/recovery-codes:
+    post:
+      operationId: regenerateRecoveryCodes
+      summary: リカバリーコードを作り直す。古いものはすべて無効（05-FR-09）
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      x-step-up: { max_age: 300, factors: [passkey, totp] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryCodes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/federations:
+    get:
+      operationId: listMyFederations
+      summary: 自分の連携（Microsoft・Google・GitHub）の一覧
+      tags: [me]
+      x-authz: { action: me:read }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Federation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/federations/{provider}:
+    parameters:
+      - {
+          name: provider,
+          in: path,
+          required: true,
+          schema: { type: string, enum: [google, github, microsoft] },
+        }
+    delete:
+      operationId: unlinkMyFederation
+      summary: 連携を外す。Microsoft は外せない（最初のログインの手段のため。決定 2026-12-20）
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      responses:
+        '204': { description: 外した }
+        '409': { description: Microsoft は外せない（ErrLastMicrosoft） }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/passkeys:
+    get:
+      operationId: listMyPasskeys
+      summary: 自分のパスキー
+      tags: [me]
+      x-authz: { action: me:read }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Passkey' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: registerMyPasskey
+      summary: パスキーを登録する
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential: { type: object, additionalProperties: true }
+                nickname: { type: string, maxLength: 64 }
+      responses:
+        '201':
+          description: 登録した
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Passkey' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/passkeys/options:
+    post:
+      operationId: myPasskeyOptions
+      summary: パスキーの登録のオプション
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      x-step-up:
+        {
+          max_age: 900,
+          factors: [passkey, microsoft, google, github, dev],
+          passkey_absent_only: true,
+        }
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/passkeys/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: renameMyPasskey
+      summary: パスキーの名前を変える
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname: { type: string, maxLength: 64 }
+      responses:
+        '204': { description: 変えた }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteMyPasskey
+      summary: パスキーを削除する（最後のログイン手段は消せない）
+      tags: [me]
+      x-authz: { action: me:credentials:write }
+      x-step-up:
+        {
+          max_age: 900,
+          factors: [passkey, microsoft, google, github, dev],
+          passkey_absent_only: true,
+        }
+      responses:
+        '204': { description: 削除した }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/sessions:
+    get:
+      operationId: listMySessions
+      summary: 自分のログイン中の端末
+      tags: [me]
+      x-authz: { action: me:read }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SessionInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/sessions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeMySession
+      summary: 端末をログアウトさせる
+      tags: [me]
+      x-authz: { action: me:sessions:write }
+      responses:
+        '204': { description: 失効させた }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/accounts/{id}/suspend:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: suspendPerson
+      summary: 人を停止する（全セッションを即時に失効）
+      tags: [admin]
+      x-authz: { action: accounts:admin, resource: id }
+      x-step-up: { max_age: 900, factors: [passkey, dev] }
+      responses:
+        '204':
+          description: 停止した
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/accounts/{id}/activate:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reactivatePerson
+      summary: 停止を解く
+      tags: [admin]
+      x-authz: { action: accounts:admin, resource: id }
+      x-step-up: { max_age: 900, factors: [passkey, dev] }
+      responses:
+        '204': { description: 解いた }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/accounts/{id}/revoke-sessions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: revokePersonSessions
+      summary: 人の全セッションを失効させる
+      tags: [admin]
+      x-authz: { action: accounts:admin, resource: id }
+      responses:
+        '200':
+          description: 失効させた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: { type: integer }
+        default: { $ref: '#/components/responses/Problem' }
+  # ---- 模擬店のレジ（SPEC-21）。店舗の担当・店長かどうかは pos モジュールが確かめる（SPEC-21 §6）----
+
+  /admin/dormancy:
+    post:
+      operationId: runDormancy
+      summary: 年度末の休眠（03-FR-72）。KOS が送った一覧にない、有効な人を休眠にする
+      description: |
+        使う一覧は、KOS が最後に送った一覧（PUT /internal/accounts/retained）。一覧がない、または 48 時間より古いときは、
+        何も変えずに 409 を返す（一覧が古いまま休眠にしないため）。
+        dryRun が真なら、対象の数と先頭の一部だけを返して何も変えない。
+        休眠にした人のセッションは失効する。戻すのは管理者の操作だけ（自動では有効にしない）。
+      tags: [admin]
+      x-authz: { action: accounts:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DormancyRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DormancyResult' }
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /me/oidc/consents:
+    get:
+      operationId: listMyOidcConsents
+      summary: 連携しているアプリの一覧（SPEC-06 06-FR-31）。自分の同意だけ
+      tags: [oidc]
+      x-authz: { action: me:consents:read }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OidcConsent' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /me/oidc/consents/{clientId}:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revokeMyOidcConsent
+      summary: 連携を取り消す。そのアプリのリフレッシュトークンとアクセストークンも失効させる（06-FR-31）
+      tags: [oidc]
+      x-authz: { action: me:consents:write }
+      responses:
+        '204': { description: 取り消した }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/saml/sps:
+    get:
+      operationId: listSamlSps
+      summary: SAML の SP（Buddycom など）の一覧（SPEC-08 §6）。管理者だけ
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      responses:
+        '200':
+          description: SP の一覧（名前の順）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SamlSp' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createSamlSp
+      summary: SAML の SP の登録を申請する。承認は別の管理者が行う（二者承認。08-FR-04・42）
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SamlSpInput' }
+      responses:
+        '201':
+          description: 申請した（承認されると登録される）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/saml/sps/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getSamlSp
+      summary: SAML の SP を1件見る（管理者だけ）
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SamlSp' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateSamlSp
+      summary: SAML の SP の内容を変えることを申請する（無効化を含む。承認は別の管理者。08-FR-42）
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SamlSpInput' }
+      responses:
+        '201':
+          description: 申請した（承認されると変わる）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/saml/keys:
+    get:
+      operationId: listSamlKeys
+      summary: 署名鍵の一覧（状態と有効期間。秘密鍵は含まない。08-FR-42）
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      responses:
+        '200':
+          description: 鍵の一覧（作った順）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SamlSigningKey' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/saml/keys:rotate:
+    post:
+      operationId: rotateSamlKeys
+      summary: '鍵の更新の段階。prepare: 次の鍵を作る ／ activate: 切り替えを申請する（二者承認） ／ retire-next: 準備中の鍵を捨てる（08-FR-42）'
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SamlKeyRotateRequest' }
+      responses:
+        '200':
+          description: 段階の結果（prepare は作った鍵、activate は申請）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SamlKeyRotation' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/saml/metadata:
+    get:
+      operationId: getSamlAdminMetadata
+      summary: 配布用のメタデータ（コンソールに入れる）。both は現役と準備中の鍵、next は準備中の鍵だけ（08-FR-42）
+      tags: [saml]
+      x-authz: { action: saml:admin }
+      parameters:
+        - name: variant
+          in: query
+          required: false
+          schema: { type: string, enum: [both, next], default: both }
+      responses:
+        '200':
+          description: メタデータ（XML。添付として返す）
+          content:
+            application/xml:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /oauth2/consent:
+    get:
+      operationId: getOidcConsentRequest
+      summary: 同意の画面に出す内容（SPEC-06 06-FR-30）。同意を待っていなければ 409
+      tags: [oidc]
+      x-authz: { action: oidc:consent }
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 同意の内容
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OidcConsentRequest' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: answerOidcConsent
+      summary: 同意の答え（許す・拒む）。認可の結果の URL を返す（06-FR-30・31）
+      tags: [oidc]
+      x-authz: { action: oidc:consent }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OidcConsentDecision' }
+      responses:
+        '200':
+          description: 行き先
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OidcRedirect' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/oidc/clients:
+    get:
+      operationId: listOidcClients
+      summary: OpenID Connect のクライアントの一覧（秘密は含まない。SPEC-06 §4-6）。管理者だけ
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      responses:
+        '200':
+          description: クライアントの一覧（ID の順）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OidcClient' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createOidcClient
+      summary: クライアントの登録を申請する。承認は別の管理者が行う（二者承認。06-FR-50）。機密クライアントの秘密は承認のあと、申請した人だけが一度取り出せる（06-FR-52）
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OidcClientInput' }
+      responses:
+        '201':
+          description: 申請した（承認されると登録される）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/oidc/clients/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getOidcClient
+      summary: クライアントを1件見る（秘密は含まない）。管理者だけ
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OidcClient' }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateOidcClient
+      summary: クライアントの内容の変更を申請する（無効化を含む。種類は変えられない。承認は別の管理者。06-FR-50）
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OidcClientInput' }
+      responses:
+        '201':
+          description: 申請した（承認されると変わる）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteOidcClient
+      summary: クライアントの削除を申請する（二者承認。承認されると、発行済みのトークンも消える。06-FR-50）
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      responses:
+        '202':
+          description: 申請した（承認されると削除される）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/oidc/client-secrets/{dualId}:
+    parameters:
+      - { name: dualId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOidcClientSecret
+      summary: 承認された登録の秘密を、申請した人が一度だけ取り出す（24時間で消える。06-FR-52）。二度目と、申請した人以外は 404
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      responses:
+        '200':
+          description: 秘密（この応答でしか見られない）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OidcClientSecret' }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/oidc/keys:
+    get:
+      operationId: listOidcKeys
+      summary: 署名鍵の一覧（状態と時刻。秘密鍵は含まない。06-FR-53）。管理者だけ
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      responses:
+        '200':
+          description: 鍵の一覧（作った順）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OidcSigningKey' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/oidc/keys/emergency:
+    post:
+      operationId: requestOidcEmergencyRotation
+      summary: 漏えいの疑いのある署名鍵を即時に外し、新しい鍵を作ることを申請する（二者承認。06-FR-54）
+      tags: [oidc]
+      x-authz: { action: oidc:admin }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OidcEmergencyRotateRequest' }
+      responses:
+        '201':
+          description: 申請した（承認されると切り替わる）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DualRequest' }
+        '503': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /saml/pending/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getSamlPending
+      summary: SAML の選択画面の内容（本人の要求だけ。使ってよい ID と、拒否の理由。SPEC-08 08-FR-20〜24）
+      tags: [saml]
+      x-authz: { action: saml:self }
+      responses:
+        '200':
+          description: OK（reason が入っていれば応答は返せない）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SamlPending' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /saml/pending/{id}/respond:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: respondSamlPending
+      summary: 選んだ ID で SAML の応答を作る。応答は一度だけ（08-FR-09）。共用の ID に aal2 がないとき（401 step-up-required）は応答を返さない（08-FR-24）
+      tags: [saml]
+      x-authz: { action: saml:self }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SamlRespondRequest' }
+      responses:
+        '200':
+          description: 応答（SPA が ACS に自動で送る）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SamlResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /internal/buddycom/entitlements/{personId}:
+    parameters:
+      - { name: personId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: replaceBuddycomEntitlements
+      summary: 人の Buddycom の利用の許可を、渡した一覧で置き換える（KOS からの同期。全体の置き換え。08-FR-20・26）。サービスの token（accounts:buddycom.sync）だけ
+      tags: [internal]
+      x-authz: { action: buddycom:sync }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BuddycomEntitlementSet' }
+      responses:
+        '204': { description: 置き換えた }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteBuddycomEntitlements
+      summary: 人の Buddycom の利用の許可を全部消す（サービスの token・accounts:buddycom.sync）
+      tags: [internal]
+      x-authz: { action: buddycom:sync }
+      responses:
+        '204': { description: 消した }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /internal/buddycom/logins:
+    get:
+      operationId: listBuddycomLogins
+      summary: 人の Buddycom へのログインの記録（発行と拒否。新しい順）。KOS の人のページで読む（サービスの token・accounts:buddycom.read）
+      tags: [internal]
+      x-authz: { action: buddycom:read }
+      parameters:
+        - { name: personId, in: query, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+      responses:
+        '200':
+          description: 記録（新しい順）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BuddycomLogin' }
+        default: { $ref: '#/components/responses/Problem' }
+  /internal/buddycom/tenant:
+    put:
+      operationId: setBuddycomTenant
+      summary: Buddycom のテナントのドメイン（NameID の @ より後ろ）を設定する（サービスの token・accounts:buddycom.sync）
+      tags: [internal]
+      x-authz: { action: buddycom:sync }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BuddycomTenant' }
+      responses:
+        '204': { description: 設定した }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /internal/accounts/retained:
+    put:
+      operationId: putRetainedPersons
+      summary: KOS が「次の年度もまだ使う」と考える人の一覧を、全体で置き換える（03-FR-72）。休眠は、この一覧が新しいときだけ行う。サービスの token（accounts:account.provision）だけ
+      tags: [internal]
+      x-authz: { action: account:provision }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetainedPersons' }
+      responses:
+        '204': { description: 置き換えた }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { description: 今の一覧より古い（送る順が逆になった）。何も変えない }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /internal/accounts/{personId}:
+    parameters:
+      - { name: personId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: provisionAccount
+      summary: KOS（services/system）が渡した id の人を作るか、メールと表示名を更新する（KOS の招待・名簿からの作成。KOSENSAI_ID_PLAN.md §5 の 4）。サービスの token（accounts:account.provision）だけ
+      tags: [internal]
+      x-authz: { action: account:provision }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountProvision' }
+      responses:
+        '200':
+          description: 作った（created）か、更新した
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountProvisioned' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /internal/accounts/{personId}/suspend:
+    parameters:
+      - { name: personId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: suspendAccount
+      summary: KOS の要求で人を停止し、全セッションを失効させる（03-FR-03）。サービスの token（accounts:account.provision）だけ
+      tags: [internal]
+      x-authz: { action: account:provision }
+      responses:
+        '204': { description: 停止した }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /internal/accounts/{personId}/withdraw:
+    parameters:
+      - { name: personId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: withdrawAccount
+      summary: KOS の要求で人を退会させる（匿名化。全セッションの失効・OIDC の失効・資格情報と連携と Buddycom の割り当ての削除を一つの操作で行う。冪等）。サービスの token（accounts:account.provision）だけ
+      tags: [internal]
+      x-authz: { action: account:provision }
+      responses:
+        '204': { description: 退会させた（または、もう退会していた） }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /internal/accounts/{personId}/activate:
+    parameters:
+      - { name: personId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: activateAccount
+      summary: KOS の要求で停止を解く。サービスの token（accounts:account.provision）だけ
+      tags: [internal]
+      x-authz: { action: account:provision }
+      responses:
+        '204': { description: 解いた }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+components:
+  requestBodies:
+    WebAuthnCredential:
+      description: navigator.credentials の結果を JSON にしたもの（PublicKeyCredential.toJSON の形）
+      required: true
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: true }
+  responses:
+    Problem:
+      description: エラー（RFC 9457）
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    WebAuthnOptions:
+      description: navigator.credentials に渡すオプション（{ publicKey, mediation }）
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: true }
+    Me:
+      description: ログイン中の自分
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Me' }
+    Redirect:
+      description: リダイレクト
+      headers:
+        Location:
+          schema: { type: string }
+  schemas:
+    AccountProvision:
+      type: object
+      required: [email, displayName]
+      properties:
+        email: { type: string, maxLength: 254, description: 宛先（小文字で保存する） }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+    AccountProvisioned:
+      type: object
+      required: [id, created]
+      properties:
+        id: { type: string, format: uuid }
+        created: { type: boolean }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+    Me:
+      type: object
+      required: [id, email, name, isAdmin, aal, amr, hasPasskey]
+      properties:
+        id:
+          {
+            type: string,
+            format: uuid,
+            description: 人の id（KOS の person.id と同じ。OIDC の sub）,
+          }
+        email: { type: string }
+        name: { type: string }
+        isAdmin: { type: boolean }
+        aal: { type: string, enum: [aal1, aal2] }
+        amr: { type: array, items: { type: string } }
+        hasPasskey: { type: boolean }
+    RecoveryCodes:
+      type: object
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes:
+          type: array
+          items: { type: string }
+    TotpBegin:
+      type: object
+      required: [otpauthUri, base32, qrSvg]
+      properties:
+        otpauthUri: { type: string }
+        base32: { type: string, description: 手入力用のキー（4文字ずつ空白で区切る） }
+        qrSvg: { type: string }
+    SecondFactorPending:
+      type: object
+      required: [secondFactorRequired]
+      properties:
+        secondFactorRequired: { type: boolean, enum: [true] }
+    Meta:
+      type: object
+      required: [version, features]
+      properties:
+        version: { type: string, description: ビルドの版（コミット） }
+        features:
+          type: array
+          description: 設定が揃っていて使える機能（01-FR-04）。login:microsoft・login:google・login:github・login:passkey・dev-login など
+          items: { type: string }
+    Federation:
+      type: object
+      required: [provider, linkedAt]
+      properties:
+        provider: { type: string, enum: [microsoft, google, github] }
+        linkedAt: { type: string, format: date-time }
+    RequestTotpResetRequest:
+      type: object
+      required: [verification]
+      properties:
+        verification:
+          type: string
+          enum: [in_person, id_card, teacher_confirmed, other]
+          description: 本人確認の方法（対面・身分証・教員による確認・その他）
+        note: { type: string, maxLength: 500, description: 「その他」のときは必須。本人確認の説明 }
+    Passkey:
+      type: object
+      required: [id, nickname, backupEligible, flagged, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        nickname: { type: string }
+        backupEligible: { type: boolean, description: 同期されるパスキーか }
+        flagged: { type: boolean, description: 要確認（複製の兆候）。ログインには使えない }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+    SessionInfo:
+      type: object
+      required: [id, deviceLabel, aal, current, createdAt, lastSeenAt]
+      properties:
+        id: { type: string, format: uuid }
+        deviceLabel: { type: string }
+        aal: { type: string }
+        current: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+    DualRequest:
+      type: object
+      description: 二者承認の申請。action ごとに使う項目が違う（people.totp_reset は personId・verification・note。saml.sp.* は spId と sp・note。saml.key.activate は note。oidc.* は clientId と note）
+      required: [id, action, status, requestedBy, requestedAt]
+      properties:
+        id: { type: string, format: uuid }
+        action:
+          type: string
+          enum:
+            [
+              people.totp_reset,
+              saml.sp.create,
+              saml.sp.update,
+              saml.key.activate,
+              oidc.client.create,
+              oidc.client.update,
+              oidc.client.delete,
+              oidc.key.emergency,
+            ]
+        personId: { type: string, format: uuid, description: 対象の人 }
+        personName:
+          { type: string, description: 対象の人の名前（承認の画面で、誰かを確かめるため） }
+        keyId:
+          {
+            type: string,
+            format: uuid,
+            description: 署名鍵の切り替え（saml.key.activate）の対象の鍵,
+          }
+        verification:
+          type: string
+          enum: [in_person, id_card, teacher_confirmed, other]
+          description: 回復の本人確認の方法
+        spId: { type: string, format: uuid, description: SP の変更（saml.sp.update）の対象 }
+        sp: { $ref: '#/components/schemas/SamlSpInput' }
+        clientId:
+          {
+            type: string,
+            description: OIDC のクライアント（oidc.client.update・oidc.client.delete の対象）,
+          }
+        client: { $ref: '#/components/schemas/OidcClientInput' }
+        note: { type: string, description: 回復・SAML と OIDC の操作の理由 }
+        status: { type: string, enum: [pending, approved, rejected, expired] }
+        requestedBy: { type: string, format: uuid }
+        requestedAt: { type: string, format: date-time }
+        approvedBy: { type: string, format: uuid }
+        decidedAt: { type: string, format: date-time }
+    PersonHit:
+      type: object
+      required: [id, name, email]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+    RetainedPersons:
+      type: object
+      required: [generatedAt, personIds]
+      properties:
+        generatedAt:
+          {
+            type: string,
+            format: date-time,
+            description: KOS が一覧を作った時刻。48 時間より古い一覧では休眠を行わない,
+          }
+        personIds:
+          type: array
+          description: KOS が「次の年度もまだ使う」と考える人の id の全体。ここにない有効な人が休眠の対象になる。空は受けない
+          minItems: 1
+          maxItems: 100000
+          items: { type: string, format: uuid }
+    DormancyRequest:
+      type: object
+      required: [year, dryRun]
+      properties:
+        year:
+          { type: integer, minimum: 2000, maximum: 9999, description: 休眠の対象の年度（記録の印） }
+        dryRun: { type: boolean }
+    DormancyResult:
+      type: object
+      required: [count, people]
+      properties:
+        count: { type: integer, description: 対象の全部の数 }
+        people:
+          type: array
+          description: 先頭 500 人
+          items: { $ref: '#/components/schemas/DormancyPerson' }
+    DormancyPerson:
+      type: object
+      required: [personId, displayName]
+      properties:
+        personId: { type: string, format: uuid }
+        displayName: { type: string }
+    OidcClient:
+      type: object
+      required:
+        [
+          id,
+          name,
+          kind,
+          firstParty,
+          redirectUris,
+          postLogoutRedirectUris,
+          allowedScopes,
+          subjectType,
+          authMethod,
+          hasSecret,
+          fedcmOrigins,
+          accessTokenTtlSeconds,
+          disabled,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, description: client_id }
+        name: { type: string }
+        logoUrl: { type: string }
+        kind: { type: string, enum: [confidential, public] }
+        firstParty:
+          { type: boolean, description: 実行委員会の公式アプリ（同意の画面に公式の印を出す） }
+        redirectUris: { type: array, items: { type: string } }
+        postLogoutRedirectUris: { type: array, items: { type: string } }
+        backchannelLogoutUri: { type: string }
+        allowedScopes: { type: array, items: { type: string } }
+        subjectType: { type: string, enum: [pairwise, public] }
+        authMethod: { type: string, enum: [client_secret_basic, private_key_jwt, none] }
+        hasSecret: { type: boolean, description: 秘密があるか（値は含まない） }
+        requirePar: { type: boolean, description: PAR を必須にする（機密は真）。06-FR-03 }
+        service:
+          {
+            type: boolean,
+            description: サービスどうしの呼び出し（client_credentials）のクライアント。作るときだけ決まる,
+          }
+        allowedResources:
+          {
+            type: array,
+            items: { type: string },
+            description: 許すリソース（RFC 8707 の resource）。06-FR-12,
+          }
+        jwks:
+          {
+            type: object,
+            additionalProperties: true,
+            description: private_key_jwt の公開鍵（JWK Set）。値は公開のものだけ,
+          }
+        fedcmOrigins: { type: array, items: { type: string } }
+        accessTokenTtlSeconds: { type: integer, format: int64, minimum: 60, maximum: 600 }
+        disabled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OidcClientInput:
+      type: object
+      required: [name, kind, redirectUris, allowedScopes, accessTokenTtlSeconds]
+      properties:
+        id:
+          {
+            type: string,
+            description: 作成のときだけ使う（client_id。小文字・数字・-・_ の 64 字まで）。変更では無視する,
+          }
+        name: { type: string }
+        logoUrl: { type: string }
+        kind: { type: string, enum: [confidential, public] }
+        firstParty: { type: boolean }
+        redirectUris: { type: array, items: { type: string } }
+        postLogoutRedirectUris: { type: array, items: { type: string } }
+        backchannelLogoutUri: { type: string }
+        allowedScopes: { type: array, items: { type: string } }
+        authMethod:
+          {
+            type: string,
+            enum: [client_secret_basic, private_key_jwt],
+            description: 機密だけ。省略は client_secret_basic。変更では省略なら今のまま（種類と同じく、変えられない）,
+          }
+        jwks:
+          {
+            type: object,
+            additionalProperties: true,
+            description: private_key_jwt の公開鍵（JWK Set）。秘密鍵は受け付けない,
+          }
+        allowedResources:
+          {
+            type: array,
+            items: { type: string },
+            description: 許すリソース（絶対の https の URI。RFC 8707）,
+          }
+        service:
+          {
+            type: boolean,
+            description: サービスどうしの呼び出し（client_credentials）。private_key_jwt の機密で、accounts:buddycom.* のスコープだけ。作るときだけ使う,
+          }
+        fedcmOrigins: { type: array, items: { type: string } }
+        accessTokenTtlSeconds: { type: integer, format: int64, minimum: 60, maximum: 600 }
+        disabled: { type: boolean }
+        note: { type: string, maxLength: 500, description: 申請の理由（任意） }
+
+    OidcClientSecret:
+      type: object
+      required: [clientId, clientSecret]
+      properties:
+        clientId: { type: string }
+        clientSecret: { type: string, description: この応答でしか見られない }
+
+    OidcConsent:
+      type: object
+      required: [clientId, name, scopes, grantedAt]
+      properties:
+        clientId: { type: string }
+        name: { type: string }
+        logoUrl: { type: string }
+        scopes: { type: array, items: { type: string } }
+        grantedAt: { type: string, format: date-time }
+
+    OidcConsentClient:
+      type: object
+      required: [id, name, official]
+      properties:
+        id: { type: string, description: client_id }
+        name: { type: string }
+        logoUrl: { type: string }
+        official:
+          {
+            type: boolean,
+            description: 実行委員会の公式アプリか（管理者の登録の firstParty。アプリは自分で名乗れない）,
+          }
+
+    OidcConsentDecision:
+      type: object
+      required: [requestId, allow]
+      properties:
+        requestId: { type: string, format: uuid }
+        allow: { type: boolean }
+
+    OidcConsentRequest:
+      type: object
+      required: [requestId, client, scopes]
+      properties:
+        requestId: { type: string, format: uuid }
+        client: { $ref: '#/components/schemas/OidcConsentClient' }
+        scopes:
+          {
+            type: array,
+            items: { type: string },
+            description: 要求されているスコープ（登録の範囲に絞ったもの）,
+          }
+
+    OidcEmergencyRotateRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          { type: string, minLength: 1, maxLength: 500, description: 理由（漏えいの疑いの内容） }
+
+    OidcRedirect:
+      type: object
+      required: [redirectUrl]
+      properties:
+        redirectUrl:
+          {
+            type: string,
+            description: 認可の結果（code か error。state と iss を付けた URL）の行き先,
+          }
+
+    OidcSigningKey:
+      type: object
+      required: [kid, state, createdAt]
+      properties:
+        kid: { type: string }
+        state: { type: string, enum: [next, active, retired] }
+        createdAt: { type: string, format: date-time }
+        activatedAt: { type: string, format: date-time }
+        retiredAt: { type: string, format: date-time }
+
+    SamlKeyRotateRequest:
+      type: object
+      required: [step]
+      properties:
+        step: { type: string, enum: [prepare, activate, retire-next] }
+
+    SamlKeyRotation:
+      type: object
+      required: [step]
+      properties:
+        step: { type: string, enum: [prepare, activate, retire-next] }
+        key: { $ref: '#/components/schemas/SamlSigningKey' }
+        dualRequest: { $ref: '#/components/schemas/DualRequest' }
+
+    SamlPending:
+      type: object
+      required: [spName, identities]
+      properties:
+        spName: { type: string }
+        reason:
+          {
+            type: string,
+            nullable: true,
+            description: 'account-disabled・no-identity・not-approved・period-closed（応答は返せない）',
+          }
+        identities: { type: array, items: { $ref: '#/components/schemas/SamlPendingIdentity' } }
+        defaultIdentityId:
+          {
+            type: string,
+            format: uuid,
+            nullable: true,
+            description: AuthnRequest の NameID に合う ID,
+          }
+
+    SamlPendingIdentity:
+      type: object
+      required: [id, loginId, kind, displayName, address, needsStepUp]
+      properties:
+        id: { type: string, format: uuid }
+        loginId: { type: string }
+        kind: { type: string, enum: [personal, teacher, shared] }
+        displayName: { type: string }
+        address: { type: string, description: '<ID>@<テナントのドメイン>' }
+        needsStepUp: { type: boolean, description: 共用の ID で aal2 がないとき真 }
+
+    SamlRespondRequest:
+      type: object
+      required: [identityId]
+      properties:
+        identityId: { type: string, format: uuid }
+
+    SamlResponse:
+      type: object
+      required: [acsUrl, samlResponse, relayState]
+      properties:
+        acsUrl: { type: string }
+        samlResponse: { type: string, description: base64 の Response }
+        relayState: { type: string }
+
+    SamlSigningKey:
+      type: object
+      required: [id, state, certPem, notBefore, notAfter, valid, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [next, active, retired] }
+        certPem: { type: string, description: 公開の証明書（秘密鍵は含まない） }
+        notBefore: { type: string, format: date-time }
+        notAfter: { type: string, format: date-time }
+        valid: { type: boolean, description: 今が有効期間の中か }
+        createdAt: { type: string, format: date-time }
+
+    SamlSp:
+      type: object
+      required:
+        [
+          id,
+          name,
+          entityId,
+          acsUrl,
+          nameIdFormat,
+          signResponse,
+          signAssertion,
+          disabled,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        entityId: { type: string }
+        acsUrl: { type: string }
+        nameIdFormat: { type: string }
+        signResponse: { type: boolean }
+        signAssertion: { type: boolean }
+        spCertPem:
+          { type: string, nullable: true, description: AuthnRequest の署名の検証用（任意） }
+        disabled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    SamlSpInput:
+      type: object
+      required: [name, entityId, acsUrl, nameIdFormat, signResponse, signAssertion, disabled]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        entityId: { type: string, minLength: 1, maxLength: 255 }
+        acsUrl:
+          {
+            type: string,
+            description: 'https の絶対 URL。AuthnRequest の ACS と完全一致で照合する',
+          }
+        nameIdFormat:
+          { type: string, enum: ['urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress'] }
+        signResponse: { type: boolean }
+        signAssertion: { type: boolean }
+        spCertPem: { type: string, nullable: true }
+        disabled: { type: boolean }
+
+    BuddycomEntitlementSet:
+      type: object
+      description: 人の利用の許可の全体。空の一覧なら、その人の許可を全部消す。承認されていないもの・取り消したものも送ってよい（Kosensai ID 側が判定する）
+      required: [entitlements]
+      properties:
+        entitlements:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/BuddycomEntitlement' }
+
+    BuddycomEntitlement:
+      type: object
+      description: KOS の割り当て 1 件の写し（id は KOS の割り当ての id）。学籍番号・所属は含まない
+      required: [id, loginId, kind, validFrom, approved, revoked]
+      properties:
+        id: { type: string, format: uuid }
+        loginId:
+          { type: string, maxLength: 254, description: '@ より前（学籍番号・教員・共用の ID）' }
+        kind: { type: string, enum: [personal, teacher, shared] }
+        displayName: { type: string, maxLength: 200 }
+        departmentName:
+          {
+            type: string,
+            maxLength: 200,
+            description: '共用の ID の管理部門の名前。personal は実行委員の部門（なければ執行部・放送部の名前。08-FR-27）',
+          }
+        title:
+          {
+            type: string,
+            maxLength: 200,
+            description: '役職（SAML の title 属性。省くか空なら出さない。省けるのは旧い KOS との互換のため）',
+          }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time, nullable: true }
+        approved: { type: boolean, description: KOS の承認（08-FR-26） }
+        revoked: { type: boolean }
+        distributionFrom:
+          {
+            type: string,
+            format: date-time,
+            nullable: true,
+            description: 配布期間の開始（KOS が決める）,
+          }
+        distributionUntil:
+          {
+            type: string,
+            format: date-time,
+            nullable: true,
+            description: 配布期間の終わり（含まない）,
+          }
+
+    BuddycomLogin:
+      type: object
+      required: [id, personId, result, at]
+      properties:
+        id: { type: string, format: uuid }
+        entitlementId: { type: string, format: uuid, nullable: true }
+        personId: { type: string, format: uuid }
+        result: { type: string, enum: [issued, denied] }
+        reason:
+          {
+            type: string,
+            description: 拒否の理由（no-identity・not-approved・period-closed・account-disabled）,
+          }
+        sessionId: { type: string, format: uuid, nullable: true }
+        at: { type: string, format: date-time }
+
+    BuddycomTenant:
+      type: object
+      required: [domain]
+      properties:
+        domain: { type: string, minLength: 1, maxLength: 253, description: NameID の @ より後ろ }

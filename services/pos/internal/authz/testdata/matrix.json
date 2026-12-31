@@ -1,0 +1,282 @@
+{
+  "AdjustPosStock": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "AdvancePosOrder": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CancelPosOrder": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CancelPosPublicOrder": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "CancelStalePosMobileOrders": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CreatePosCategory": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CreatePosDevicePairing": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CreatePosOrder": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CreatePosProduct": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "CreatePosPublicOrder": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "CreatePosShop": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "DeletePosCategory": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "DeletePosMember": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "DeletePosProduct": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "GetPosAllSalesCsv": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "GetPosBoard": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "GetPosCatalog": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "GetPosDeviceSelf": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "GetPosDeviceSignage": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "GetPosMe": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "GetPosMobile": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "GetPosOrder": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "GetPosOverview": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "GetPosPublicMenu": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "GetPosPublicOrder": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "GetPosSales": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "GetPosSalesCsv": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "GetPosSalesRange": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "GetPosShop": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ImportPosProductsFromSalesNotice": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosDevices": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosMemberCandidates": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosMembers": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosNotices": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosOrders": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosSalesNotices": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosShopParticipations": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "ListPosShops": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "ListPosStockLogs": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "MarkPosNoticeRead": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "MarkPosOrderItem": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "PairPosDevice": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "PutPosMember": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "PutPosMobile": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "RevokePosDevice": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "SendPosNotice": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "SetPosSoldOut": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "SortPosProducts": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "StreamPosEvents": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "403"
+  },
+  "StreamPosPublicOrder": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "StreamPosShopEvents": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "SubscribePosPublicPush": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "UnpairPosDevice": {
+    "admin": "allow",
+    "anonymous": "allow",
+    "user": "allow"
+  },
+  "UpdatePosCategory": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "UpdatePosProduct": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  },
+  "UpdatePosShop": {
+    "admin": "allow",
+    "anonymous": "401",
+    "user": "allow"
+  }
+}

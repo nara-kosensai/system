@@ -1,0 +1,11 @@
+/*
+ * Kosensai ID の画面の CSS。
+ * トークン・Tailwind・共通の部品の CSS は @kosensai/ui から読む（packages/ui/src/styles.css）。
+ */
+@import '@kosensai/ui/styles.css';
+
+@layer base {
+  body {
+    @apply bg-muted/40 min-h-screen;
+  }
+}

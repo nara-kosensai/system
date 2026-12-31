@@ -1,0 +1,28 @@
+# betterleaks の設定（SPEC-19 19-FR-51）。既定の規則を使い、誤検知だけを除く。
+# prefilter と filter は既定の式に足される（or）。true になったものは報告しない
+minVersion = "2.0.0"
+
+# 検査しないファイル: 生成された仕様書の埋め込み（base64 風の文字列）と、テストの中の目印の値（本物の秘密ではない）
+prefilter = '''
+matchesAny(attributes["path"], [
+  `(services/system|services/pos|services/accounts|backend)/internal/api/api\.gen\.go$`,
+  `_test\.go$`,
+  `\.test\.tsx?$`
+])
+'''
+
+# 報告しない値: 手元と CI の使い捨て DB（hr:hr@localhost）、SMTP の URL の書式の説明（user:pass@host）、
+# 画面の文字列（texts.ts の「初期パスワード」など、日本語の値）
+filter = '''
+matchesAny(finding["match"], [
+  `://hr:hr@localhost[:/]`,
+  `://user:pass@host\b`
+])
+|| (
+  matchesAny(attributes["path"], [`^web/src/lib/texts\.ts$`])
+  && matchesAny(finding["secret"], [`[\p{Hiragana}\p{Katakana}\p{Han}]`])
+)
+'''
+
+[extend]
+useDefault = true

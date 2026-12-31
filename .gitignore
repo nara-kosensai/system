@@ -1,0 +1,30 @@
+node_modules
+dist
+coverage
+.env
+.env.local
+*.tsbuildinfo
+users-import.csv
+buddycom*.csv
+
+# VitePress（docs/manual）
+docs/manual/.vitepress/dist
+docs/manual/.vitepress/cache
+
+# make dev-setup が作る開発用の鍵（PEM と JWK Set）。コミットしない
+.dev/
+
+# Go の workspace（make gowork で作る。開発用のローカルの生成物。コミットしない）
+go.work
+go.work.sum
+
+# Storybook の出力（pnpm build-storybook）
+packages/ui/storybook-static
+
+# go build の出力
+/services/*/accounts
+/services/*/hr
+/services/*/system
+
+# scripts/build-highs.sh が書き出す HiGHS のバイナリ（開発・試験用。コミットしない）
+/services/system/.bin/

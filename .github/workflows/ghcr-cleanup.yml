@@ -1,0 +1,76 @@
+name: GHCR cleanup
+
+# ghcr.io/fumikun/hr の古いイメージを削除する。
+#
+# 残すもの:
+#   - nara-kosensai/manifest の kustomization.yaml に newTag として書かれているタグ
+#     (稼働中のイメージ)と latest
+#   - 新しい順に keep-n-tagged 個のタグ付きイメージ(切り戻し用)
+#   - 上記が参照するイメージ本体・provenance attestation(タグなし)
+# 消すもの: それ以外のタグ付きイメージと、どこからも参照されていないタグなしイメージ。
+#
+# タグなしバージョンの大半はタグ付き index の中身なので、単純に untagged を消すと
+# イメージが壊れる。参照関係を見て消す dataaxiom/ghcr-cleanup-action を使う。
+# バージョン単位の削除は元に戻せない。設定を変えるときは、先に workflow_dispatch の
+# dry-run で削除対象を確認すること。
+
+on:
+  schedule:
+    - cron: '0 18 * * 6' # 毎週日曜 03:00 JST
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: '削除せず、消える対象をログに出すだけにする'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ghcr-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete old images from GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # nara-kosensai/manifest は private の別リポジトリなので、deploy.yml と同じ
+      # MANIFEST_REPO_TOKEN で読む。
+      - name: Checkout nara-kosensai/manifest
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nara-kosensai/manifest
+          token: ${{ secrets.MANIFEST_REPO_TOKEN }}
+          path: manifest-repo
+
+      # manifest に書かれている(=稼働中の)タグを集めて除外対象にする。
+      # 1つも取れなかった場合は、誤って稼働中のイメージを消さないよう失敗させる。
+      - name: Collect deployed tags
+        id: deployed
+        run: |
+          tags=$(grep -rhoE 'newTag:[[:space:]]*[^[:space:]]+' manifest-repo --include=kustomization.yaml \
+            | awk '{print $2}' | tr -d "\"'" | grep -vx latest | sort -u | paste -sd, -)
+          if [ -z "$tags" ]; then
+            echo "::error::manifest から稼働中のタグを取得できませんでした"
+            exit 1
+          fi
+          echo "deployed tags: $tags"
+          echo "tags=latest,$tags" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up old images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          owner: fumikun
+          packages: hr
+          keep-n-tagged: 10
+          exclude-tags: ${{ steps.deployed.outputs.tags }}
+          delete-untagged: true
+          delete-orphaned-images: true
+          delete-ghost-images: true
+          delete-partial-images: true
+          validate: true
+          # schedule 実行時は inputs が空なので本削除になる。
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || false }}
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,477 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "organization_name": {
+      "type": "string",
+      "title": "団体名",
+      "maxLength": 100,
+      "x-prefill": "organization.name"
+    },
+    "shop_name": {
+      "type": "string",
+      "title": "店名",
+      "maxLength": 100,
+      "x-prefill": "participation.name"
+    },
+    "sales_type": {
+      "type": "string",
+      "title": "販売形態",
+      "enum": ["食品再販売", "食品調理販売", "物品販売"]
+    },
+    "teacher_department": {
+      "type": "string",
+      "title": "担当教員の所属",
+      "maxLength": 100,
+      "description": "担当の先生は、全項目の内容を把握したうえで監督をお願いします。他の展示・模擬店との兼任はできません。"
+    },
+    "teacher_name": {
+      "type": "string",
+      "title": "担当教員の氏名",
+      "maxLength": 100
+    },
+    "teacher_days": {
+      "type": "array",
+      "title": "担当教員の担当日",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": ["1日目", "2日目"]
+      }
+    },
+    "leader_department": {
+      "type": "string",
+      "title": "責任者の学科",
+      "maxLength": 100,
+      "description": "展示出展団体の責任者との掛け持ちはできません。"
+    },
+    "leader_grade": {
+      "type": "integer",
+      "title": "責任者の学年",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "leader_name": {
+      "type": "string",
+      "title": "責任者の氏名",
+      "maxLength": 100,
+      "x-prefill": "representative.name"
+    },
+    "sellers": {
+      "type": "array",
+      "title": "販売従事者",
+      "description": "全団体が記入。3名以上。調理従事者との兼任、他の模擬店団体との掛け持ちはできません。",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "class": {
+            "type": "string",
+            "title": "学年・クラス",
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "title": "氏名",
+            "maxLength": 50
+          }
+        },
+        "required": ["class", "name"]
+      }
+    },
+    "ingredient_managers": {
+      "type": "array",
+      "title": "食材管理者",
+      "description": "食品を販売する団体が記入。調理従事者との兼任、他の模擬店団体との掛け持ちはできません。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "class": {
+            "type": "string",
+            "title": "学年・クラス",
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "title": "氏名",
+            "maxLength": 50
+          }
+        },
+        "required": ["class", "name"]
+      }
+    },
+    "cooks": {
+      "type": "array",
+      "title": "調理従事者",
+      "description": "「食品調理販売」の団体のみ記入。4名以上。販売従事者・食材管理者との兼任、他の模擬店団体との掛け持ちはできません。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "class": {
+            "type": "string",
+            "title": "学年・クラス",
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "title": "氏名",
+            "maxLength": 50
+          }
+        },
+        "required": ["class", "name"]
+      }
+    },
+    "products": {
+      "type": "array",
+      "title": "販売品目",
+      "description": "品目ごとに1日目と2日目の販売予定数を記入。",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "title": "品目名",
+            "maxLength": 40
+          },
+          "unit": {
+            "type": "string",
+            "title": "単位",
+            "enum": ["食", "個"]
+          },
+          "day1_quantity": {
+            "type": "integer",
+            "title": "1日目の販売予定数",
+            "minimum": 0
+          },
+          "day2_quantity": {
+            "type": "integer",
+            "title": "2日目の販売予定数",
+            "minimum": 0
+          }
+        },
+        "required": ["name", "unit", "day1_quantity", "day2_quantity"]
+      }
+    },
+    "materials": {
+      "type": "array",
+      "title": "購入材料",
+      "description": "全団体が記入。販売品以外の消耗品（食品提供紙皿、消毒スプレー、ゴミ袋など）やレンタル機材等も記入。「販売価格調査票」と同じ材料にしてください。",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "title": "材料名",
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "number",
+            "title": "数量",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": ["name", "quantity"]
+      }
+    },
+    "suppliers": {
+      "type": "array",
+      "title": "材料購入先",
+      "description": "全団体が記入。食中毒等の事故が起こった場合の原因究明のため、購入先は最少にしてください。",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "material_numbers": {
+            "type": "string",
+            "title": "購入材料の番号",
+            "maxLength": 100
+          },
+          "store_name": {
+            "type": "string",
+            "title": "購入店舗名",
+            "maxLength": 100
+          },
+          "store_location": {
+            "type": "string",
+            "title": "店舗所在地",
+            "maxLength": 100
+          },
+          "delivery1": {
+            "type": "string",
+            "title": "納品予定日時①",
+            "maxLength": 50
+          },
+          "delivery2": {
+            "type": "string",
+            "title": "納品予定日時②",
+            "maxLength": 50
+          },
+          "delivery3": {
+            "type": "string",
+            "title": "納品予定日時③",
+            "maxLength": 50
+          }
+        },
+        "required": ["material_numbers", "store_name", "store_location", "delivery1"]
+      }
+    },
+    "storage_place": {
+      "type": "string",
+      "title": "食材の保管場所",
+      "maxLength": 100,
+      "description": "食品を販売する団体で、冷蔵・冷凍が必要な食材がある場合に記入。調理直前に模擬店舗内のクーラーボックスへ移すまでの保管場所です。教員研究室の冷蔵庫での保管をお願いし、教員の同意を得てください。"
+    },
+    "storage_teacher_department": {
+      "type": "string",
+      "title": "保管場所を提供する教員の所属",
+      "maxLength": 100
+    },
+    "storage_teacher_name": {
+      "type": "string",
+      "title": "保管場所を提供する教員の氏名",
+      "maxLength": 100
+    },
+    "shop_overview": {
+      "type": "string",
+      "title": "店舗の概要",
+      "maxLength": 1000,
+      "description": "食品を販売する団体が記入。"
+    },
+    "cooking_hygiene": {
+      "type": "string",
+      "title": "調理方法: 服装と手洗い",
+      "maxLength": 1000,
+      "description": "「食品調理販売」の団体のみ記入。"
+    },
+    "cooking_takeout": {
+      "type": "string",
+      "title": "調理方法①: 食材の取り出し",
+      "maxLength": 1000,
+      "description": "保存場所（クーラーボックス）から取り出すタイミングと、一度に取り出す数量。「～等」などの曖昧な記載はしないでください。"
+    },
+    "cooking_heating": {
+      "type": "string",
+      "title": "調理方法②: 加熱調理",
+      "maxLength": 1000,
+      "description": "加熱調理の方法と加熱時間。「～等」などの曖昧な記載はしないでください。"
+    },
+    "cooking_seasoning": {
+      "type": "string",
+      "title": "調理方法③: 味付け",
+      "maxLength": 1000,
+      "description": "トッピングの際の刷毛の使用は禁止です。"
+    },
+    "cooking_serving": {
+      "type": "string",
+      "title": "調理方法④: 商品の提供方法",
+      "maxLength": 1000
+    },
+    "cooking_oil": {
+      "type": "string",
+      "title": "調理方法⑤: 油の交換と廃棄",
+      "maxLength": 1000,
+      "description": "加熱調理に油を使用する場合に、交換時期と廃棄方法を記入。"
+    },
+    "cooking_leftovers": {
+      "type": "string",
+      "title": "調理方法⑥: 1日目に残った食材・調味料等の処理",
+      "maxLength": 1000,
+      "description": "営業2日目は新品を使ってください。"
+    },
+    "allergens_required": {
+      "type": "array",
+      "title": "含有アレルゲン（特定原材料 9品目）",
+      "description": "含まれるものをすべて選択。",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["えび", "カシューナッツ", "かに", "くるみ", "小麦", "そば", "卵", "乳", "落花生"]
+      }
+    },
+    "allergens_recommended": {
+      "type": "array",
+      "title": "含有アレルゲン（特定原材料に準ずる 20品目）",
+      "description": "含まれるものをすべて選択。",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "アーモンド",
+          "あわび",
+          "いか",
+          "いくら",
+          "オレンジ",
+          "キウイフルーツ",
+          "牛肉",
+          "ごま",
+          "さけ",
+          "さば",
+          "大豆",
+          "鶏肉",
+          "バナナ",
+          "ピスタチオ",
+          "豚肉",
+          "マカダミアナッツ",
+          "もも",
+          "やまいも",
+          "りんご",
+          "ゼラチン"
+        ]
+      }
+    },
+    "allergens_contamination": {
+      "type": "string",
+      "title": "混入の可能性があるアレルゲン",
+      "maxLength": 1000,
+      "description": "同じ製造ラインで扱っている食品など。"
+    },
+    "ingredient_labels": {
+      "type": "array",
+      "title": "原材料表記",
+      "description": "購入するすべての食品の原材料表記をスキャンして添付。ここに記載されていない食品は販売ブースに持ち込めません。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "food_name": {
+            "type": "string",
+            "title": "食品名",
+            "maxLength": 100
+          },
+          "file": {
+            "type": "string",
+            "title": "原材料表記の画像",
+            "format": "file-ref"
+          }
+        },
+        "required": ["food_name", "file"]
+      }
+    },
+    "pledge_explained": {
+      "type": "boolean",
+      "title": "宣誓: 担当教員への説明",
+      "description": "この届について、担当教員に十分な説明をし、確認を得ています。",
+      "const": true
+    },
+    "pledge_leader": {
+      "type": "boolean",
+      "title": "宣誓: 代表学生",
+      "description": "私（代表学生）は、教員への説明が十分でなく、確認を得られていないことが発覚した場合、出店取り消し等の指示に従います。また、消費者庁の「加工食品の食物アレルギー表示ハンドブック」を熟読し、理解しました。",
+      "const": true
+    },
+    "pledge_ingredient_manager": {
+      "type": "boolean",
+      "title": "宣誓: 食材管理者",
+      "description": "私（食材管理者）は、食材の確認が十分でないことが発覚した場合、出店取り消し等の指示に従います。また、消費者庁の「加工食品の食物アレルギー表示ハンドブック」を熟読し、理解しました。"
+    },
+    "pledge_teacher": {
+      "type": "boolean",
+      "title": "宣誓: 担当教員",
+      "description": "私（担当教員）は高専祭期間中、本紙記載団体の管理責任者として、事故等無いよう指導いたします。",
+      "x-editableBy": "reviewer"
+    }
+  },
+  "required": [
+    "organization_name",
+    "shop_name",
+    "sales_type",
+    "teacher_department",
+    "teacher_name",
+    "teacher_days",
+    "leader_department",
+    "leader_grade",
+    "leader_name",
+    "sellers",
+    "products",
+    "materials",
+    "suppliers",
+    "pledge_explained",
+    "pledge_leader"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sales_type": {
+            "enum": ["食品再販売", "食品調理販売"]
+          }
+        },
+        "required": ["sales_type"]
+      },
+      "then": {
+        "properties": {
+          "ingredient_managers": {
+            "minItems": 1
+          },
+          "ingredient_labels": {
+            "minItems": 1
+          },
+          "pledge_ingredient_manager": {
+            "const": true
+          }
+        },
+        "required": [
+          "ingredient_managers",
+          "shop_overview",
+          "ingredient_labels",
+          "pledge_ingredient_manager"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "sales_type": {
+            "const": "食品調理販売"
+          }
+        },
+        "required": ["sales_type"]
+      },
+      "then": {
+        "properties": {
+          "cooks": {
+            "minItems": 4
+          }
+        },
+        "required": [
+          "cooks",
+          "cooking_takeout",
+          "cooking_heating",
+          "cooking_seasoning",
+          "cooking_serving",
+          "cooking_leftovers"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1696 @@
+openapi: 3.0.3
+# 模擬店のレジ（POS。SPEC-21）の API。services/system の openapi.yaml と同じ書き方（oapi-codegen v2 のため 3.0.3）。
+# 各オペレーションに x-authz（認可の宣言）を必ず書く。ないと make generate が失敗する（01-FR-06, SPEC-09）。
+#   x-authz: public                         … 誰でも
+#   x-authz: { action: <操作> }             … 操作は internal/authz の表にあるもの
+#   x-pos-device: [register, kitchen, display] … ログインしていない共用端末（21-FR-03）に許す用途
+#   x-step-up: { max_age: <秒>, factors: [passkey, ...] } … 再認証（03-FR-60）が要る操作
+#   x-no-compress: true                     … 秘密の値を本文で返す操作（SPEC-01 §7。BREACH 対策で圧縮しない）
+info:
+  title: 高専祭 模擬店のレジ（POS）API
+  version: 0.1.0
+servers:
+  - url: /api/v1
+paths:
+  # ---- 模擬店のレジ（SPEC-21）。店舗の担当・店長かどうかは pos モジュールが確かめる（SPEC-21 §6）----
+  /pos/me:
+    get:
+      operationId: getPosMe
+      summary: ログイン中の人（名前）・委員会かどうか・担当の店舗と役割（ヘッダーと店舗の一覧に使う。21-FR-05）
+      tags: [pos]
+      x-authz: { action: pos:read }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosMe' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops:
+    get:
+      operationId: listPosShops
+      summary: 自分が担当の店舗（委員会は全店舗）
+      tags: [pos]
+      x-authz: { action: pos:read }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosShop' } }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createPosShop
+      summary: 店舗を作る（委員会。21-FR-75）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, maxLength: 32 }
+                name: { type: string, maxLength: 40 }
+                place: { type: string, maxLength: 40 }
+                participationId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosShop' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: getPosShop
+      summary: 店舗の詳細
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      x-pos-device: [register, kitchen, display]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosShop' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updatePosShop
+      summary: 店舗の設定を変える（店長・委員会。コードと固定は委員会だけ。21-FR-72。固定の変更は再認証が要る（step-up-required。21-FR-92））
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string, maxLength: 32 }
+                name: { type: string, maxLength: 40 }
+                place: { type: string, maxLength: 40, description: 空文字で消す }
+                status: { $ref: '#/components/schemas/PosShopStatus' }
+                mobileEnabled: { type: boolean }
+                mobileQueueLimit:
+                  { type: integer, minimum: 0, maximum: 999, description: 0 は上限なし }
+                settings: { $ref: '#/components/schemas/PosShopSettings' }
+                locked: { type: array, items: { $ref: '#/components/schemas/PosLock' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosShop' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/members:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: listPosMembers
+      summary: 店舗の担当者
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosMember' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/members/{personId}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - { name: personId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: putPosMember
+      summary: 担当者を足す・役割を変える（店長・委員会。21-FR-02）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: '#/components/schemas/PosRole' }
+      responses:
+        '204': { description: 反映した }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deletePosMember
+      summary: 担当者を外す（店長・委員会）。参加の所属で決まっている人は、名簿（SPEC-10）で外す（409 pos-directory-member）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      responses:
+        '204': { description: 外した }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/member-candidates:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: listPosMemberCandidates
+      summary: 担当者の候補。店舗の参加（SPEC-10）の所属の人を名前・ふりがな・学籍番号で探す（最大20件。参加のない店舗は候補なし。店長・委員会。21-FR-02）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      parameters:
+        - {
+            name: q,
+            in: query,
+            required: false,
+            schema: { type: string, maxLength: 40 },
+            description: 名前・ふりがな・学籍番号の一部。空なら候補なし,
+          }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      maxItems: 20,
+                      items: { $ref: '#/components/schemas/PosMemberCandidate' },
+                    }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/notices:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: listPosNotices
+      summary: 店舗のお知らせ（委員会から。自分がまだ読んでいないものに未読の印。21-FR-74）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, unread]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosNotice' } }
+                  unread: { type: integer, description: 自分の未読の件数 }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: sendPosNotice
+      summary: 店舗の担当へお知らせを送る（委員会。SPEC-12 の受信箱に入り、店舗の画面に未読の印が出る。21-FR-74）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 60 }
+                body: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '201':
+          description: 送った
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosNotice' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/notices/{noticeId}/read:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - { name: noticeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: markPosNoticeRead
+      summary: お知らせを読んだ印をつける（自分の分。21-FR-74）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      responses:
+        '204': { description: 読んだ }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/catalog:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: getPosCatalog
+      summary: カテゴリと商品（並び順）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      x-pos-device: [register, kitchen]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosCatalog' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/categories:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    post:
+      operationId: createPosCategory
+      summary: カテゴリを足す（店長・委員会）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 20 }
+                sort: { type: integer }
+      responses:
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosCategory' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/categories/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updatePosCategory
+      summary: カテゴリの名前・並び順を変える（店長・委員会）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 20 }
+                sort: { type: integer }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosCategory' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deletePosCategory
+      summary: カテゴリを消す（商品はカテゴリなしになる）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      responses:
+        '204': { description: 消した }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/products:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    post:
+      operationId: createPosProduct
+      summary: 商品を足す（店長・委員会。21-FR-10）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PosProductInput'
+                - type: object
+                  required: [name, price]
+                  properties:
+                    stock:
+                      {
+                        type: integer,
+                        minimum: 0,
+                        maximum: 100000,
+                        description: 在庫を数えるときの初期の残数。なければ数えない,
+                      }
+      responses:
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosProduct' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/products/order:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    put:
+      operationId: sortPosProducts
+      summary: 商品の並び順を変える（店長・委員会。すべての商品の id を並べて送る。21-FR-15）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productIds]
+              properties:
+                productIds: { type: array, maxItems: 1000, items: { type: string, format: uuid } }
+      responses:
+        '204': { description: 変えた }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosProductId'
+    patch:
+      operationId: updatePosProduct
+      summary: 商品を変える（店長・委員会。価格の変更は操作履歴に残す）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PosProductInput'
+                - type: object
+                  properties:
+                    counting:
+                      { type: boolean, description: 在庫を数えるか（true にすると残数0から） }
+                    clearCategory: { type: boolean, description: true でカテゴリなしにする }
+                    clearAllergens: { type: boolean, description: true でアレルゲンを未登録に戻す }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosProduct' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deletePosProduct
+      summary: 商品を消す（店長・委員会）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      responses:
+        '204': { description: 消した }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/products/{productId}/sold-out:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosProductId'
+    put:
+      operationId: setPosSoldOut
+      summary: 品切れ・販売中を切り替える（担当。21-FR-12）
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      x-pos-device: [register, kitchen]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [soldOut]
+              properties:
+                soldOut: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosProduct' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/products/{productId}/stock:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosProductId'
+    get:
+      operationId: listPosStockLogs
+      summary: 在庫の増減の記録（新しい順・100件）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosStockLog' } }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: adjustPosStock
+      summary: 残数を増減する（担当。21-FR-13）
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delta, reason]
+              properties:
+                delta: { type: integer, minimum: -100000, maximum: 100000 }
+                reason: { type: string, enum: [restock, waste, correct] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosProduct' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/products:import-from-sales-notice:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    post:
+      operationId: importPosProductsFromSalesNotice
+      summary: 承認済みの販売届の商品と価格を、店舗の商品として取り込む（店長・委員会。同じ名前は飛ばして理由を返す。21-FR-76）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requirementId, field, nameKey, priceKey]
+              properties:
+                requirementId: { type: string, format: uuid, description: 販売届の要件 }
+                field:
+                  {
+                    type: string,
+                    maxLength: 100,
+                    description: 届けの本文の中の品目の配列へのパス（. で区切る。例 products・form.items）,
+                  }
+                nameKey: { type: string, maxLength: 100, description: 品目の中の商品名のキー }
+                priceKey: { type: string, maxLength: 100, description: 品目の中の価格（円）のキー }
+      responses:
+        '200':
+          description: 取り込んだ商品と、取り込まなかった件
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosSalesNoticeImport' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/participations:
+    get:
+      operationId: listPosShopParticipations
+      summary: 模擬店の参加の候補（店舗を参加に結びつけるときに一覧で選ぶ。不採択は出さない。委員会。21-FR-75）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      responses:
+        '200':
+          description: 模擬店の参加の候補
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    { type: array, items: { $ref: '#/components/schemas/PosShopParticipation' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/sales-notices:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: listPosSalesNotices
+      summary: 店舗の参加の承認済みの販売届（要件）と、その中の品目の配列の一覧（店長・委員会。取り込みの画面で選ぶ。21-FR-76）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      responses:
+        '200':
+          description: 承認済みの販売届。品目の配列がないものは出さない
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosSalesNotice' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/orders:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: listPosOrders
+      summary: 注文の一覧（kitchen は受け渡し前の古い順、history は営業日の新しい順）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      x-pos-device: [register, kitchen]
+      parameters:
+        - {
+            name: view,
+            in: query,
+            required: true,
+            schema: { type: string, enum: [kitchen, history] },
+          }
+        - {
+            name: status,
+            in: query,
+            required: false,
+            schema: { $ref: '#/components/schemas/PosOrderStatus' },
+            description: 調理の状態で絞る（21-FR-26。kitchen は省略で受け渡し前のもの、history は省略でその日のすべて）,
+          }
+        - {
+            name: day,
+            in: query,
+            schema: { type: string, format: date },
+            description: history の営業日（既定は今日）,
+          }
+        - {
+            name: before,
+            in: query,
+            schema: { type: integer, minimum: 1 },
+            description: history のカーソル（nextBefore）,
+          }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosOrder' } }
+                  nextBefore: { type: integer, description: history の続き（なければ終わり） }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createPosOrder
+      summary: レジで注文を確定する（同じ id の再送は 200 で同じ注文。支払いはアプリの外。21-FR-20〜25）
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      x-pos-device: [register]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, lines]
+              properties:
+                id: { type: string, format: uuid, description: 端末で作る UUID v7 }
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items:
+                    type: object
+                    required: [productId, qty]
+                    properties:
+                      productId: { type: string, format: uuid }
+                      qty: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        '200':
+          description: 同じ id の注文がすでにある（再送）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosOrder' }
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosOrderId'
+    get:
+      operationId: getPosOrder
+      summary: 注文と進みの記録
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      x-pos-device: [register, kitchen]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, events]
+                properties:
+                  order: { $ref: '#/components/schemas/PosOrder' }
+                  events: { type: array, items: { $ref: '#/components/schemas/PosOrderEvent' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/orders/{orderId}/advance:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosOrderId'
+    post:
+      operationId: advancePosOrder
+      summary: 調理の状態を進める（back で1つ戻す。21-FR-41）
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      x-pos-device: [kitchen]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, enum: [cooking, ready, served, back] }
+      responses:
+        '200': { $ref: '#/components/responses/PosOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/orders/{orderId}/items/{itemId}/done:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosOrderId'
+      - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: markPosOrderItem
+      summary: 明細の「できた」を付ける・外す（全部できたら、できあがり）
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      x-pos-device: [kitchen]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [done]
+              properties:
+                done: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/PosOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/orders/{orderId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - $ref: '#/components/parameters/PosOrderId'
+    post:
+      operationId: cancelPosOrder
+      summary: 注文を取り消し、在庫を戻す（受け渡し済みは店長・理由必須。21-FR-24。受け渡し済みの取り消しは再認証が要る（step-up-required。21-FR-92））
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      x-pos-device: [register]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/PosOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/events:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: streamPosShopEvents
+      summary: 店舗の通知（SSE。ready・order・product・catalog・shop・resync。Last-Event-ID で取りこぼしを埋める。21-NFR-02）
+      description: |
+        event の名前と data の形（すべて JSON のオブジェクト）:
+        - `ready`（最初に1回）: PosEventReady
+        - `order`: PosEventOrder（注文が変わった。一覧を取り直す）
+        - `product`: PosEventProduct（品切れ・残数が変わった。21-FR-12）
+        - `catalog`: PosEventCatalog（商品・カテゴリ・価格が変わった）
+        - `shop`: PosEventShop（店舗の状態・受付が変わった）
+        - `resync`: PosEventResync（取りこぼしが多すぎた。すべて取り直す）
+        各 event の id は再接続の Last-Event-ID に使う。
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      x-pos-device: [register, kitchen, display]
+      parameters:
+        - $ref: '#/components/parameters/LastEventId'
+      responses:
+        '200': { $ref: '#/components/responses/EventStream' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/events:
+    get:
+      operationId: streamPosEvents
+      summary: 全店舗の通知（委員会の一覧用の SSE。21-FR-70。event と data の形は streamPosShopEvents と同じで、data に shop（店舗の id）が入る）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      responses:
+        '200': { $ref: '#/components/responses/EventStream' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/sales:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: getPosSales
+      summary: 営業日の商品ごとの販売数と売上、総売上高（店長・委員会。取り消しを除いた注文の金額から。21-FR-60）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      parameters:
+        - $ref: '#/components/parameters/PosDay'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosDailySales' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/sales.csv:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: getPosSalesCsv
+      summary: 営業日・商品ごとの販売数と売上の CSV（委員会。営業日ごとに合計の行。21-FR-62）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      parameters:
+        - $ref: '#/components/parameters/PosFrom'
+        - $ref: '#/components/parameters/PosTo'
+      responses:
+        '200':
+          description: 販売の CSV（UTF-8、先頭に BOM と見出しの行。CRLF。値の先頭の = + - @ は ' を付ける）
+          content:
+            text/csv:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/sales:
+    get:
+      operationId: getPosSalesRange
+      summary: 営業日ごとの店舗別の注文数と売上、全店舗の合計（委員会。21-FR-73）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      parameters:
+        - $ref: '#/components/parameters/PosFrom'
+        - $ref: '#/components/parameters/PosTo'
+      responses:
+        '200':
+          description: OK（営業日の順。注文のない営業日は出さない）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PosDaySales' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/sales.csv:
+    get:
+      operationId: getPosAllSalesCsv
+      summary: 営業日・店舗ごとの注文数と売上の CSV（委員会。営業日ごとに全店舗の合計の行。21-FR-73）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      parameters:
+        - $ref: '#/components/parameters/PosFrom'
+        - $ref: '#/components/parameters/PosTo'
+      responses:
+        '200':
+          description: 販売の CSV（UTF-8、先頭に BOM と見出しの行。CRLF。値の先頭の = + - @ は ' を付ける）
+          content:
+            text/csv:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/overview:
+    get:
+      operationId: getPosOverview
+      summary: 全店舗の一覧と営業日の総売上高（委員会。21-FR-70・73）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      parameters:
+        - $ref: '#/components/parameters/PosDay'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [day, total, orders, items]
+                properties:
+                  day: { type: string, format: date }
+                  total: { type: integer, description: 全店舗の総売上高 }
+                  orders: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/PosShopSummary' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/orders/cancel-stale:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    post:
+      operationId: cancelStalePosMobileOrders
+      summary: 受け取られないまま一定時間たったモバイルの注文を一括で取り消す（受付・できあがりのもの。在庫を戻す。21-FR-56）
+      tags: [pos]
+      x-authz: { action: pos:operate, resource: shopId }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                olderThanMinutes: { type: integer, minimum: 5, maximum: 1440, description: 既定 30 }
+      responses:
+        '200':
+          description: 取り消した件数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cancelled]
+                properties:
+                  cancelled: { type: integer }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/mobile:
+    get:
+      operationId: getPosMobile
+      summary: 全店舗のモバイルの受付を止めているか（委員会）
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosMobileSetting' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: putPosMobile
+      summary: 全店舗のモバイルの受付をまとめて止める・再開する（委員会。21-FR-55。再認証が要る（21-FR-92））
+      tags: [pos]
+      x-authz: { action: pos:committee }
+      x-step-up: { max_age: 300, factors: [passkey, totp] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosMobileSetting' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosMobileSetting' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/public/shops/{code}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopCode'
+    get:
+      operationId: getPosPublicMenu
+      summary: 来場者のメニュー（ログインなし。価格・品切れ・受付の状態。準備中の店舗は 404。21-FR-50）
+      tags: [pos-public]
+      x-authz: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosPublicMenu' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/public/shops/{code}/orders:
+    parameters:
+      - $ref: '#/components/parameters/PosShopCode'
+    post:
+      operationId: createPosPublicOrder
+      summary: 来場者が注文する（ログインなし。同じ id の再送は 200。支払いはアプリの外。21-FR-50・51・55・56）
+      description: |
+        token は端末で作る秘密の値（crypto.getRandomValues の16バイト以上を base64url）。注文を見るのに使い、サーバーはハッシュだけを持つ。
+        deviceId は端末で作って保存しておく乱数（同じ端末の未受け取りの上限に使う）。
+        受付を止めている・待ちが上限なら 409（mobile-closed。reason に理由）、未受け取りが多すぎれば 409（too-many-open）、
+        頻度の上限は 429。
+      tags: [pos-public]
+      x-authz: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, token, deviceId, lines]
+              properties:
+                id: { type: string, format: uuid, description: 端末で作る UUID v7 }
+                token: { type: string, minLength: 22, maxLength: 86 }
+                deviceId: { type: string, minLength: 16, maxLength: 128 }
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [productId, qty]
+                    properties:
+                      productId: { type: string, format: uuid }
+                      qty: { type: integer, minimum: 1, maximum: 10 }
+      responses:
+        '200':
+          description: 同じ id の注文がすでにある（再送）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosPublicOrder' }
+        '201':
+          description: 受け付けた
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosPublicOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/public/orders/{token}:
+    parameters:
+      - $ref: '#/components/parameters/PosOrderToken'
+    get:
+      operationId: getPosPublicOrder
+      summary: 来場者の注文の進みと「前に N 組」（21-FR-52）
+      tags: [pos-public]
+      x-authz: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosPublicOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/public/orders/{token}/events:
+    parameters:
+      - $ref: '#/components/parameters/PosOrderToken'
+    get:
+      operationId: streamPosPublicOrder
+      summary: 来場者の注文の進み（SSE。変わるたびに event order で PosPublicOrder を送る。21-FR-52）
+      tags: [pos-public]
+      x-authz: public
+      responses:
+        '200': { $ref: '#/components/responses/EventStream' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/public/orders/{token}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/PosOrderToken'
+    post:
+      operationId: cancelPosPublicOrder
+      summary: 来場者が調理の始まる前の自分の注文を取り消す（21-FR-57）
+      tags: [pos-public]
+      x-authz: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosPublicOrder' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/public/orders/{token}/push:
+    parameters:
+      - $ref: '#/components/parameters/PosOrderToken'
+    post:
+      operationId: subscribePosPublicPush
+      summary: できあがりの Web Push を購読する（PushSubscription.toJSON の形。注文ごとに3件まで。21-FR-53）
+      tags: [pos-public]
+      x-authz: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, maxLength: 1024 }
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh: { type: string, maxLength: 128 }
+                    auth: { type: string, maxLength: 64 }
+      responses:
+        '204': { description: 購読した }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/devices:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: listPosDevices
+      summary: 店舗の共用端末の一覧（店長・委員会。21-FR-03）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PosDevice' } }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createPosDevicePairing
+      summary: 共用端末の登録コード（6桁・10分・1回限り）を出す（店長・委員会）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, name]
+              properties:
+                purpose: { type: string, enum: [register, kitchen, display, signage] }
+                name: { type: string, maxLength: 30, description: 端末の名前（例 レジ1） }
+      responses:
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, expiresAt]
+                properties:
+                  code: { type: string, description: 6桁の数字 }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+      - { name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokePosDevice
+      summary: 共用端末の登録を取り消す（店長・委員会。次の要求から使えない）
+      tags: [pos]
+      x-authz: { action: pos:write, resource: shopId }
+      responses:
+        '204': { description: 取り消した }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/shops/{shopId}/board:
+    parameters:
+      - $ref: '#/components/parameters/PosShopId'
+    get:
+      operationId: getPosBoard
+      summary: 呼び出し表示（調理を待つ番号と、できあがりの番号。21-FR-44）
+      tags: [pos]
+      x-authz: { action: pos:read, resource: shopId }
+      x-pos-device: [register, kitchen, display]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shopName, preparing, ready]
+                properties:
+                  shopName: { type: string }
+                  preparing: { type: array, items: { type: integer } }
+                  ready: { type: array, items: { type: integer } }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/device/signage:
+    get:
+      operationId: getPosDeviceSignage
+      summary: サイネージの端末の今日の売れた数（この端末の Cookie から。サイネージの用途だけ。金額は出さない。21-FR-63）
+      tags: [pos-device]
+      x-authz: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosSignage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/devices/pair:
+    post:
+      operationId: pairPosDevice
+      summary: 登録コードで共用端末を登録する（ログインなし。店舗と用途に限った Cookie を渡す。IP ごとに10分で10回まで）
+      tags: [pos-device]
+      x-authz: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 16 }
+      responses:
+        '201':
+          description: 登録した（Set-Cookie で端末の Cookie）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosDeviceSelf' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pos/device:
+    get:
+      operationId: getPosDeviceSelf
+      summary: この端末の登録（Cookie から。未登録・取り消し・期限切れは 404）
+      tags: [pos-device]
+      x-authz: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosDeviceSelf' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: unpairPosDevice
+      summary: この端末の登録を外す（Cookie を消す）
+      tags: [pos-device]
+      x-authz: public
+      responses:
+        '204': { description: 外した }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    PosShopId: { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    PosShopCode: { name: code, in: path, required: true, schema: { type: string, maxLength: 32 } }
+    PosOrderToken:
+      {
+        name: token,
+        in: path,
+        required: true,
+        schema: { type: string, maxLength: 86 },
+        description: 来場者の注文の秘密のトークン,
+      }
+    PosProductId:
+      { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    PosFrom:
+      {
+        name: from,
+        in: query,
+        required: false,
+        schema: { type: string, format: date },
+        description: 営業日の始まり（この日を含む。省略で最初から）,
+      }
+    PosTo:
+      {
+        name: to,
+        in: query,
+        required: false,
+        schema: { type: string, format: date },
+        description: 営業日の終わり（この日を含む。省略で最後まで）,
+      }
+    PosDay:
+      {
+        name: day,
+        in: query,
+        schema: { type: string, format: date },
+        description: 営業日（日本時間。既定は今日）,
+      }
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      description: 再接続のとき、最後に受けた通知の id（ブラウザの EventSource が付ける）
+      schema: { type: string }
+    PosOrderId: { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: 読んだときの版（"<version>"）。違えば 412
+      schema: { type: string }
+  responses:
+    EventStream:
+      description: Server-Sent Events
+      content:
+        text/event-stream:
+          schema: { type: string }
+    PosOrder:
+      description: 注文
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PosOrder' }
+    Problem:
+      description: エラー（RFC 9457）
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    PosShopStatus: { type: string, enum: [preparing, open, paused, closed] }
+    PosRole: { type: string, enum: [manager, staff] }
+    PosLock: { type: string, enum: [prices, products, mobile] }
+    PosShopSettings:
+      type: object
+      required: [autoServeNoKitchen]
+      properties:
+        autoServeNoKitchen:
+          { type: boolean, description: 調理の要らない注文は確定と同時に受け渡し済み }
+    PosShop:
+      type: object
+      required: [id, code, name, status, mobileEnabled, settings, locked, version, myRole]
+      properties:
+        id: { type: string, format: uuid }
+        participationId: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        place: { type: string }
+        status: { $ref: '#/components/schemas/PosShopStatus' }
+        mobileEnabled: { type: boolean }
+        mobileQueueLimit: { type: integer }
+        settings: { $ref: '#/components/schemas/PosShopSettings' }
+        locked: { type: array, items: { $ref: '#/components/schemas/PosLock' } }
+        version: { type: integer }
+        myRole:
+          {
+            type: string,
+            enum: [manager, staff, none],
+            description: 見た人の役割（委員会で担当でなければ none）,
+          }
+    PosMember:
+      type: object
+      required: [personId, name, email, role, source]
+      properties:
+        personId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/PosRole' }
+        source: { type: string, enum: [directory, manual] }
+    PosMobileSetting:
+      type: object
+      required: [paused]
+      properties:
+        paused: { type: boolean, description: 全店舗のモバイルの受付を止めている }
+    PosPublicProduct:
+      type: object
+      required: [id, name, price, soldOut]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        name: { type: string }
+        price: { type: integer, description: 税込みの円 }
+        soldOut: { type: boolean }
+        allergens:
+          {
+            type: array,
+            maxItems: 40,
+            items: { $ref: '#/components/schemas/PosAllergen' },
+            description: アレルゲン。空の配列は該当なし、項目がなければ未登録（店頭で確かめてもらう）,
+          }
+    PosPublicMenu:
+      type: object
+      required: [shop, accepting, waiting, categories, products, limits]
+      properties:
+        shop:
+          type: object
+          required: [code, name]
+          properties:
+            code: { type: string }
+            name: { type: string }
+            place: { type: string }
+        accepting: { type: boolean, description: モバイルの注文を受け付けている }
+        closedReason:
+          type: string
+          enum: [closed, paused, global, queue_full]
+          description: 受け付けていない理由（closed は営業中でない、paused は店舗が停止、global は委員会が停止、queue_full は待ちが上限）
+        waiting: { type: integer, description: 調理を待つ注文の件数 }
+        categories: { type: array, items: { $ref: '#/components/schemas/PosCategory' } }
+        products: { type: array, items: { $ref: '#/components/schemas/PosPublicProduct' } }
+        limits:
+          type: object
+          required: [perItem, total]
+          properties:
+            perItem: { type: integer }
+            total: { type: integer }
+        pushKey:
+          {
+            type: string,
+            description: Web Push の applicationServerKey（なければ Push は使えない）,
+          }
+    PosPublicOrderItem:
+      type: object
+      required: [name, unitPrice, qty]
+      properties:
+        name: { type: string }
+        unitPrice: { type: integer }
+        qty: { type: integer }
+    PosPublicOrder:
+      type: object
+      required:
+        [shopCode, shopName, number, kitchenStatus, items, total, ahead, cancellable, createdAt]
+      properties:
+        shopCode: { type: string }
+        shopName: { type: string }
+        number: { type: integer, description: 呼び出し番号 }
+        kitchenStatus: { type: string, enum: [received, cooking, ready, served, cancelled] }
+        items: { type: array, items: { $ref: '#/components/schemas/PosPublicOrderItem' } }
+        total: { type: integer, description: 合計の金額（支払いは店頭で） }
+        ahead: { type: integer, description: 前に N 組（受付・調理中のとき） }
+        cancellable: { type: boolean, description: 自分で取り消せる（調理の前） }
+        createdAt: { type: string, format: date-time }
+        readyAt: { type: string, format: date-time }
+    PosDevice:
+      type: object
+      required: [id, purpose, name, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { type: string, enum: [register, kitchen, display, signage] }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time }
+    PosDeviceSelf:
+      type: object
+      required: [id, purpose, name, shop]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { type: string, enum: [register, kitchen, display, signage] }
+        name: { type: string }
+        shop:
+          type: object
+          required: [id, code, name]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+    PosCategory:
+      type: object
+      required: [id, name, sort]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sort: { type: integer }
+    PosAllergen:
+      type: string
+      enum:
+        [
+          shrimp,
+          cashew,
+          crab,
+          walnut,
+          wheat,
+          buckwheat,
+          egg,
+          milk,
+          peanut,
+          almond,
+          abalone,
+          squid,
+          salmon_roe,
+          orange,
+          kiwi,
+          beef,
+          sesame,
+          salmon,
+          mackerel,
+          soybean,
+          chicken,
+          banana,
+          pistachio,
+          pork,
+          macadamia,
+          peach,
+          yam,
+          apple,
+          gelatin,
+        ]
+      description: アレルゲン（前の9つが特定原材料、残りが準ずるもの。21-FR-10）
+    PosProductInput:
+      type: object
+      properties:
+        categoryId: { type: string, format: uuid }
+        name: { type: string, maxLength: 40 }
+        price: { type: integer, minimum: 0, maximum: 100000, description: 税込みの円 }
+        sort: { type: integer }
+        needsKitchen: { type: boolean }
+        mobile: { type: boolean, description: モバイルオーダーで出す }
+        visible: { type: boolean }
+        allergens:
+          {
+            type: array,
+            maxItems: 40,
+            items: { $ref: '#/components/schemas/PosAllergen' },
+            description: アレルゲン。空の配列は該当なし,
+          }
+    PosProduct:
+      type: object
+      required: [id, name, price, sort, needsKitchen, mobile, visible, soldOut, version]
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        name: { type: string }
+        price: { type: integer }
+        sort: { type: integer }
+        needsKitchen: { type: boolean }
+        mobile: { type: boolean }
+        visible: { type: boolean }
+        soldOut: { type: boolean }
+        stock: { type: integer, description: 残数。なければ数えない }
+        allergens:
+          {
+            type: array,
+            maxItems: 40,
+            items: { $ref: '#/components/schemas/PosAllergen' },
+            description: アレルゲン。空の配列は該当なし、項目がなければ未登録,
+          }
+        version: { type: integer }
+    PosCatalog:
+      type: object
+      required: [categories, products]
+      properties:
+        categories: { type: array, items: { $ref: '#/components/schemas/PosCategory' } }
+        products: { type: array, items: { $ref: '#/components/schemas/PosProduct' } }
+    PosOrderItem:
+      type: object
+      required: [id, line, productId, name, unitPrice, qty, needsKitchen]
+      properties:
+        id: { type: string, format: uuid }
+        line: { type: integer }
+        productId: { type: string, format: uuid }
+        name: { type: string }
+        unitPrice: { type: integer }
+        qty: { type: integer }
+        needsKitchen: { type: boolean }
+        doneAt: { type: string, format: date-time }
+    PosOrder:
+      type: object
+      required: [id, businessDay, number, source, kitchenStatus, total, items, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        businessDay: { type: string, format: date }
+        number: { type: integer, description: 呼び出し番号（1〜999） }
+        source: { type: string, enum: [register, mobile] }
+        kitchenStatus: { type: string, enum: [received, cooking, ready, served, cancelled] }
+        total: { type: integer, description: メニューの価格からの合計の金額 }
+        items: { type: array, items: { $ref: '#/components/schemas/PosOrderItem' } }
+        createdAt: { type: string, format: date-time }
+        readyAt: { type: string, format: date-time }
+        servedAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time }
+    PosOrderEvent:
+      type: object
+      required: [kind, actor, at]
+      properties:
+        kind: { type: string }
+        actor: { type: string }
+        detail: { type: object, additionalProperties: true }
+        at: { type: string, format: date-time }
+    PosDailySales:
+      type: object
+      required: [day, total, orders, products]
+      properties:
+        day: { type: string, format: date }
+        total: { type: integer, description: 総売上高（円） }
+        orders: { type: integer }
+        products: { type: array, items: { $ref: '#/components/schemas/PosProductSales' } }
+    PosDaySales:
+      type: object
+      required: [date, shops, totalOrders, totalSales]
+      properties:
+        date: { type: string, format: date }
+        shops: { type: array, items: { $ref: '#/components/schemas/PosShopDaySales' } }
+        totalOrders: { type: integer, description: 全店舗の注文数 }
+        totalSales: { type: integer, description: 全店舗の総売上高（円） }
+    PosShopDaySales:
+      type: object
+      required: [shopId, name, orders, sales]
+      properties:
+        shopId: { type: string, format: uuid }
+        name: { type: string }
+        orders: { type: integer }
+        sales: { type: integer, description: 売上（円） }
+    PosShopParticipation:
+      type: object
+      required: [id, name, organizationName, fiscalYearName, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: 参加の名前（企画名） }
+        organizationName: { type: string }
+        fiscalYearName: { type: string }
+        status: { type: string }
+    PosSalesNotice:
+      type: object
+      required: [requirementId, name, lists]
+      properties:
+        requirementId: { type: string, format: uuid }
+        name: { type: string, description: 販売届の要件の名前 }
+        lists: { type: array, items: { $ref: '#/components/schemas/PosSalesNoticeList' } }
+    PosSalesNoticeList:
+      type: object
+      description: 様式の中の品目の配列。path は取り込みの field に渡す
+      required: [path, label, keys]
+      properties:
+        path: { type: string }
+        label: { type: string }
+        keys: { type: array, items: { $ref: '#/components/schemas/PosSalesNoticeKey' } }
+    PosSalesNoticeKey:
+      type: object
+      description: 品目の中の項目。kind が text なら商品名、number なら価格に使う
+      required: [key, label, kind]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        kind: { type: string, enum: [text, number] }
+    PosSalesNoticeImport:
+      type: object
+      required: [created, skipped]
+      properties:
+        created: { type: array, items: { $ref: '#/components/schemas/PosProduct' } }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [name, reason]
+            properties:
+              name: { type: string }
+              reason: { type: string }
+    PosSignage:
+      type: object
+      required: [day, items]
+      properties:
+        day: { type: string, format: date }
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId, name, qty]
+            properties:
+              productId: { type: string, format: uuid }
+              name: { type: string }
+              qty: { type: integer, description: 今日の販売数（金額は出さない） }
+    PosProductSales:
+      type: object
+      required: [productId, name, qty, sales]
+      properties:
+        productId: { type: string, format: uuid }
+        name: { type: string }
+        qty: { type: integer, description: 販売数 }
+        sales: { type: integer, description: 売上（円） }
+    PosShopSummary:
+      type: object
+      required: [shop, queue, soldOutCount, total, orders]
+      properties:
+        shop: { $ref: '#/components/schemas/PosShop' }
+        queue: { type: integer, description: 受け渡し前の注文の数 }
+        soldOutCount: { type: integer }
+        total: { type: integer }
+        orders: { type: integer }
+    PosStockLog:
+      type: object
+      required: [id, delta, stock, reason, actor, at]
+      properties:
+        id: { type: string, format: uuid }
+        delta: { type: integer }
+        stock: { type: integer }
+        reason: { type: string, enum: [order, cancel, restock, waste, correct] }
+        orderId: { type: string, format: uuid }
+        actor: { type: string }
+        at: { type: string, format: date-time }
+    PosOrderStatus: { type: string, enum: [received, cooking, ready, served, cancelled] }
+    PosMe:
+      type: object
+      required: [personId, name, committee, shops]
+      properties:
+        personId: { type: string, format: uuid, description: Kosensai ID の sub に対応する人の id }
+        name: { type: string }
+        committee: { type: boolean, description: 委員会（模擬店部・管理者）。全店舗を開ける }
+        shops:
+          {
+            type: array,
+            description: 担当の店舗（委員会だからといって全店舗は入らない）,
+            items: { $ref: '#/components/schemas/PosMyShop' },
+          }
+    PosMyShop:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/PosRole' }
+    PosMemberCandidate:
+      type: object
+      required: [personId, name, email, member]
+      properties:
+        personId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        member: { type: boolean, description: 担当にすでに入っている }
+    PosNotice:
+      type: object
+      required: [id, title, body, createdAt, read]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean, description: 自分が読んだ }
+    # ---- SSE の中身（/pos/shops/{shopId}/events・/pos/events・/pos/public/orders/{token}/events）----
+    PosEventReady:
+      type: object
+      description: '接続の最初の通知（event: ready）。中身は空'
+      properties:
+        shop: { type: string, format: uuid, description: 全店舗の通知（/pos/events）だけ }
+    PosEventOrder:
+      type: object
+      description: '注文が変わった（作成・進み・取り消し）。event: order'
+      required: [id, number, kitchen, source]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: 呼び出し番号 }
+        kitchen: { $ref: '#/components/schemas/PosOrderStatus' }
+        source: { type: string, enum: [register, mobile] }
+        shop: { type: string, format: uuid, description: 全店舗の通知（/pos/events）だけ }
+    PosEventProduct:
+      type: object
+      description: '品切れ・残数が変わった（21-FR-12）。event: product'
+      required: [id, soldOut, version]
+      properties:
+        id: { type: string, format: uuid }
+        soldOut: { type: boolean }
+        version: { type: integer }
+        stock: { type: integer, description: 数える商品だけ }
+        shop: { type: string, format: uuid, description: 全店舗の通知（/pos/events）だけ }
+    PosEventCatalog:
+      type: object
+      description: '商品・カテゴリ・価格が変わった。event: catalog（画面は商品の一覧を取り直す）'
+      properties:
+        shop: { type: string, format: uuid, description: 全店舗の通知（/pos/events）だけ }
+    PosEventShop:
+      type: object
+      description: '店舗の状態・受付が変わった。event: shop'
+      required: [version, status, mobileEnabled]
+      properties:
+        version: { type: integer }
+        status: { $ref: '#/components/schemas/PosShopStatus' }
+        mobileEnabled: { type: boolean }
+        shop: { type: string, format: uuid, description: 全店舗の通知（/pos/events）だけ }
+    PosEventResync:
+      type: object
+      description: '取りこぼしが多すぎた（Last-Event-ID の範囲を超えた）。画面はすべて取り直す。event: resync'
+      properties:
+        shop: { type: string, format: uuid, description: 全店舗の通知（/pos/events）だけ }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }

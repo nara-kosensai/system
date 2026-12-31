@@ -1,0 +1,8 @@
+#templateVersion=4.0
+#コマンド,階層ID,ユーザーID,ユーザー表示名,パスワード,組織名,役職名,電話番号,メールアドレス,templateVersion,
+UPDATE,1,10001,学生A,sample-pass-0001,総務部警備課,委員長,,I10001@nara.kosen-ac.jp,4.0,
+UPDATE,1,10002,学生B,sample-pass-0002,放送部,,,I10002@nara.kosen-ac.jp,4.0,
+UPDATE,1,10099,未登録の学生,sample-pass-0099,,,,I10099@nara.kosen-ac.jp,4.0,
+UPDATE,1,teacher1,先生,sample-teacher,,,,teacher1@nara-k.ac.jp,4.0,
+UPDATE,1,kosensai1,共用アカウント,sample-shared,,,,,4.0,
+DELETE,1,10050,削除される人,,,,,,4.0,

@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+PLAN.md
+docs/manual/.vitepress/dist
+docs/manual/.vitepress/cache
+# @kosensai/accounts-ui のビルド出力
+services/accounts/internal/webui/assets
+services/accounts/internal/webui/pages
+web/public/licenses.json

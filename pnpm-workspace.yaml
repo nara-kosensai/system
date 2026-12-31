@@ -1,0 +1,9 @@
+packages:
+  - web
+  - docs/manual
+  - packages/*
+allowBuilds:
+  esbuild: true
+  workerd: true
+overrides:
+  jsdom: ^30.1.3

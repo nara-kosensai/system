@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: hr
+      POSTGRES_PASSWORD: hr
+      POSTGRES_DB: hr
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+  mailpit:
+    image: axllent/mailpit
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+  # PDF の出力（本番と同じ版）。dev:go:api の GOTENBERG_URL の既定がここを指す
+  gotenberg:
+    image: gotenberg/gotenberg:9.16.0
+    ports: ['127.0.0.1:3005:3000']
+volumes:
+  pgdata:

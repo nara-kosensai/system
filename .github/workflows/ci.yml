@@ -1,0 +1,165 @@
+name: CI
+
+# main へ取り込む前の確認。deploy.yml の check job と同じ内容に、Dockerfile のビルド確認を足している。
+# Renovate は PR を作らず renovate/** ブランチで CI が通ったら取り込むため、push でも動かす。
+# ローカルの make ci（Makefile）と同じ検査を、ジョブに分けて並列に流す。
+on:
+  pull_request:
+  push:
+    branches: ['renovate/**', 'dev']
+
+jobs:
+  # web の依存の導入と、本番に入る依存の既知の脆弱性（moderate 以上）の検査
+  web-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level=moderate
+
+  # web の lint・型・試験・ビルド。ジョブごとに並列に流す（それぞれが依存を入れ直す）
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint
+            run: pnpm lint
+          - name: typecheck
+            run: pnpm typecheck
+          # Vitest の並列数は Makefile の CI_WEB_TEST_WORKERS と揃える
+          - name: test
+            run: pnpm test -- --maxWorkers=4
+          # 利用マニュアル（docs/manual）のビルド。リンク切れがあると失敗する
+          - name: manual build
+            run: pnpm --filter manual build
+          - name: storybook build
+            run: pnpm --filter @kosensai/ui build-storybook
+    name: web (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
+
+  # Go（services/system・services/pos・libs/go/platform・libs/go/audit・libs/go/rp・services/accounts・tests/e2e。docs/specs/01-platform.md §8）。
+  # go.work は使わず（GOWORK=off）、各 go.mod の replace で共通の部品を解決する（Docker と同じ形）。
+  # tests/e2e は、両方のサービスを実際に起動して流れを確かめる（TEST_DATABASE_URL が要る。この job の PostgreSQL を使う）
+  go:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: hr
+          POSTGRES_PASSWORD: hr
+          POSTGRES_DB: hr
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U hr" --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      GOWORK: off
+      TEST_DATABASE_URL: postgres://hr:hr@localhost:5432/hr?sslmode=disable
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          [
+            libs/go/platform,
+            libs/go/audit,
+            libs/go/rp,
+            services/system,
+            services/pos,
+            services/accounts,
+            tests/e2e,
+          ]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/system/go.mod
+          cache-dependency-path: |
+            libs/go/platform/go.sum
+            libs/go/audit/go.sum
+            libs/go/rp/go.sum
+            services/system/go.sum
+            services/pos/go.sum
+            services/accounts/go.sum
+            tests/e2e/go.sum
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && false)
+      - run: go vet ./...
+      # OpenAPI の x-authz の検査と、生成物（oapi-codegen・Wire）のずれの検査（services/system・services/pos・services/accounts）
+      - if: matrix.module == 'services/system' || matrix.module == 'services/pos' || matrix.module == 'services/accounts'
+        run: make check-generate
+      # モジュール境界の検査（internal/archtest）を含む（services/system）。tests/e2e は両方のサービスをビルドして起動するため、毎回流す
+      - if: matrix.module != 'tests/e2e'
+        run: go test ./...
+      - if: matrix.module == 'tests/e2e'
+        run: go test -count=1 ./...
+      # ツールは各ジョブで一度だけ入れ、go run … @latest を繰り返さない
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest github.com/securego/gosec/v2/cmd/gosec@latest
+      - run: $(go env GOPATH)/bin/govulncheck ./...
+      # 静的な解析（gosec・19-FR-51）。誤検知は該当の行に理由つきの #nosec を書く
+      - run: $(go env GOPATH)/bin/gosec -exclude-generated -severity=medium -confidence=medium -quiet ./...
+
+  # 秘密情報の混入（betterleaks・19-FR-51）。履歴全体を見る。誤検知の除外は .betterleaks.toml
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/system/go.mod
+      - run: go install github.com/betterleaks/betterleaks/v2@latest
+      - run: $(go env GOPATH)/bin/betterleaks git . --redact --no-banner --config .betterleaks.toml
+
+  # node イメージや pnpm の更新で Dockerfile が壊れていないかを確認する(push はしない)。
+  docker-build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/system/Dockerfile
+          push: false
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/pos/Dockerfile
+          push: false

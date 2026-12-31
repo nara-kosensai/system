@@ -1,0 +1,4 @@
+/* 本文の字体は @kosensai/ui の並び（約物 → 欧文 → 和文）。見出しと本文で同じ */
+:root {
+  --vp-font-family-base: var(--kosensai-font-sans);
+}

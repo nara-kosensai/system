@@ -1,0 +1,11 @@
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "explicit" },
+  // テストエクスプローラーから実DBのテストも流す（docker compose の postgres。テストごとに hr_test_* を作って消す）
+  "vitest.nodeEnv": { "TEST_DATABASE_URL": "postgres://hr:hr@localhost:5432/hr" },
+  // リポジトリの直下には go.work だけで go.mod がない。gopls はここで GO111MODULE=auto を付けて go を呼び、
+  // そのとき go は必要な版（toolchain）へ切り替わらず「go.work requires go >= …」になる。on にすると切り替わる
+  "go.toolsEnvVars": { "GO111MODULE": "on" },
+  "go.testEnvVars": { "TEST_DATABASE_URL": "postgres://hr:hr@localhost:5432/hr?sslmode=disable" }
+}

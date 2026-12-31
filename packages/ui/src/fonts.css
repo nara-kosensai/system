@@ -1,0 +1,19 @@
+/*
+ * 和文・欧文の Web フォント（自前で配る。CDN は使わない: CSP は font-src 'self'）。
+ * 順番: 約物（Yaku Han JP）→ 欧文（Inter）→ 和文の残り（Noto Sans JP）。並びは下の --kosensai-font-sans。
+ * unicode-range で、使う文字の範囲のファイルだけを読む（Noto Sans JP は 124 の範囲に分かれている）。
+ * 各 @font-face は font-display: swap（読み込み中は次の字体で出す）。
+ */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/noto-sans-jp';
+@import 'yakuhanjp/dist/css/yakuhanjp.css';
+
+:root {
+  /*
+   * 本文の字体の並び。順番が大事: 約物（Yaku Han JP は約物の字形だけを持つ）→ 欧文（Inter）→ 和文の残り（Noto Sans JP）。
+   * 読み込めないときは OS の字体。styles.css の --font-sans と docs/manual が使う。並びは fonts.test.ts で確かめる。
+   */
+  --kosensai-font-sans:
+    'YakuHanJP', 'Inter Variable', 'Noto Sans JP Variable', system-ui, -apple-system, 'Segoe UI',
+    'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+}

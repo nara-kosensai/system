@@ -1,0 +1,103 @@
+/*
+ * KOS の画面の CSS。トークン・Tailwind・共通の部品の CSS は @kosensai/ui から読む（packages/ui/src/styles.css）。
+ * ここには、この画面だけの CSS（組織図・印刷）を書く。
+ */
+@import '@kosensai/ui/styles.css';
+
+@layer base {
+  /* KOS の画面の背景は淡い面（共通の body には付けない） */
+  body {
+    @apply bg-muted/40 dark:bg-background;
+  }
+}
+
+/* 新しいデザイン（lib/design.ts。AppShell が data-design を付ける）のときだけ効く */
+@custom-variant new-design (&:is([data-design='new'] *));
+
+/* 新しいデザインの PC は、上端に残るメニュー（2.75rem）の下に隠れないように、移動した先をずらす */
+@media (width >= 64rem) {
+  html:has([data-design='new']) {
+    scroll-padding-top: 3.75rem;
+  }
+}
+
+/* 通知を、スマホの下部タブ（4rem）の上に出す */
+@media (width < 64rem) {
+  :root {
+    --toast-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  @page {
+    margin: 12mm;
+  }
+}
+
+/* 組織図の階層図（左から右へ枝分かれする）。親の右から子の列へ、線でつなぐ */
+.org-tree,
+.org-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.org-tree {
+  /* 枠の見出し行の中央（上部揃えなので、線は枠の上からこの高さにつなぐ） */
+  --org-line: 1.25rem;
+}
+.org-tree li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+}
+.org-tree li > ul {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-left: 1.5rem;
+  /* 子の列の上の余白ぶん、親の枠の上端にそろえる */
+  margin-top: -0.25rem;
+}
+/* 親のノードから、子の列の背骨まで（最初の子の線と同じ高さ） */
+.org-tree li > ul::before {
+  content: '';
+  position: absolute;
+  top: calc(0.25rem + var(--org-line));
+  left: -1.5rem;
+  width: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+.org-tree li > ul > li {
+  padding: 0.25rem 0 0.25rem 1.5rem;
+}
+/* 背骨から各子のノードまで */
+.org-tree li > ul > li::before {
+  content: '';
+  position: absolute;
+  top: calc(0.25rem + var(--org-line));
+  left: 0;
+  width: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+/* 子をつなぐ縦線。最初の子は線の高さから下、最後の子は上から線の高さまで、1人だけなら引かない */
+.org-tree li > ul > li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px solid var(--border);
+}
+.org-tree li > ul > li:first-child::after {
+  top: calc(0.25rem + var(--org-line));
+}
+.org-tree li > ul > li:last-child::after {
+  bottom: auto;
+  height: calc(0.25rem + var(--org-line));
+}
+.org-tree li > ul > li:only-child::after {
+  display: none;
+}

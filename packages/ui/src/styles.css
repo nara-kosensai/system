@@ -1,0 +1,366 @@
+/*
+ * @kosensai/ui のデザイントークンと Tailwind の設定。
+ *
+ * 使い方（アプリの CSS の先頭）:
+ *   @import '@kosensai/ui/styles.css';
+ * アプリ側で別に `@import 'tailwindcss'` を書かない（二重に読み込まない）。
+ *
+ * 色の名前は、既存の shadcn の変数名（background / primary / muted …）を残し、
+ * pixiv/charcoal の意味での名前（text-1〜4 / surface / assertive / success …）を足している。
+ * 値はすべて WCAG 2.2 AA を満たすことを確認済み（packages/ui/README.md の表）。
+ * 参考: pixiv/charcoal（Apache-2.0）packages/theme の default.ts の考え方。
+ */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+/* 和文・欧文の Web フォント（自前で配る。並びは --font-sans） */
+@import './fonts.css';
+
+/* このパッケージのコンポーネントの class も、アプリの Tailwind が拾うようにする（@source は CSS の場所からの相対） */
+@source "./components";
+@source "./lib";
+
+/* 印刷は常にライト（画面のダークにしない） */
+@custom-variant dark {
+  @media not print {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+}
+
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+
+  /* shadcn の変数（既存の画面と同じ見た目を保つ） */
+  --background: #ffffff;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #171717;
+  --primary-foreground: #fafafa;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #666666;
+  --accent: #f5f5f5;
+  --accent-foreground: #171717;
+  --destructive: #c81e1e;
+  --destructive-foreground: #ffffff;
+  /* 枠線（区切り線・カードの枠）。装飾のみ。文字と一緒に意味を伝えない */
+  --border: #e5e5e5;
+  /* 入力欄の枠。コントロールの輪郭なので 3:1 以上（WCAG 1.4.11） */
+  --input: #767676;
+  /* フォーカスの輪郭（3:1 以上・ブランド緑系に整合） */
+  --ring: #15803d;
+
+  /* charcoal の考え方: 文字の階層（text-1 が本文、text-3 が補足、text-4 は無効の表示だけ） */
+  --text-1: #171717;
+  --text-2: #404040;
+  --text-3: #666666;
+  --text-4: #8f8f8f;
+  --text-inverse: #fafafa;
+  --text-link: #1d4ed8;
+  --text-assertive: #c81e1e;
+  --text-success: #15803d;
+  --text-warning: #b45309;
+
+  /* 面（surface）の段階 */
+  --surface-1: #ffffff;
+  --surface-2: #fafafa;
+  --surface-3: #f5f5f5;
+  --surface-overlay: rgb(0 0 0 / 0.5);
+
+  /* ブランド（学校の祭りの色。通常のボタンは primary の無彩色を使う） */
+  --brand: #1f7a38;
+  --brand-foreground: #ffffff;
+  --brand-soft: #eef8f1;
+  --brand-soft-foreground: #166534;
+
+  /* 状態の色（文字色は text-*、面は *-soft の上に文字色を置く） */
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --success-soft: #f0fdf4;
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --warning-soft: #fffbeb;
+  --warning-soft-foreground: #92400e;
+  --assertive-soft: #fef2f2;
+
+  --text-info: #1d4ed8;
+  --info: #2563eb;
+  --info-foreground: #ffffff;
+  --info-soft: #eff6ff;
+  --info-soft-foreground: #1e40af;
+}
+
+/* 印刷では常に :root（ライト）を使う */
+@media not print {
+  .dark {
+    color-scheme: dark;
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --card: #171717;
+    --card-foreground: #fafafa;
+    --popover: #171717;
+    --popover-foreground: #fafafa;
+    --primary: #fafafa;
+    --primary-foreground: #171717;
+    --secondary: #262626;
+    --secondary-foreground: #fafafa;
+    --muted: #262626;
+    --muted-foreground: #a3a3a3;
+    --accent: #262626;
+    --accent-foreground: #fafafa;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --border: #262626;
+    --input: #737373;
+    --ring: #4ade80;
+
+    --text-1: #fafafa;
+    --text-2: #d4d4d4;
+    --text-3: #a3a3a3;
+    --text-4: #6b6b6b;
+    --text-inverse: #171717;
+    --text-link: #93c5fd;
+    --text-assertive: #f87171;
+    --text-success: #4ade80;
+    --text-warning: #fbbf24;
+
+    --surface-1: #171717;
+    --surface-2: #0a0a0a;
+    --surface-3: #262626;
+    --surface-overlay: rgb(0 0 0 / 0.7);
+
+    --brand: #4ade80;
+    --brand-foreground: #052e16;
+    --brand-soft: #052e16;
+    --brand-soft-foreground: #bbf7d0;
+
+    --success: #22c55e;
+    --success-foreground: #052e16;
+    --success-soft: #052e16;
+    --warning: #f59e0b;
+    --warning-foreground: #1c1917;
+    --warning-soft: #451a03;
+    --warning-soft-foreground: #fde68a;
+    --assertive-soft: #450a0a;
+
+    --text-info: #93c5fd;
+    --info: #60a5fa;
+    --info-foreground: #0f172a;
+    --info-soft: #172554;
+    --info-soft-foreground: #bfdbfe;
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* charcoal の oval（丸いボタン・バッジ用） */
+  --radius-oval: 999999px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  /* 文字の text-destructive は text-assertive の値にする（ダークの面の色 #dc2626 は、文字にすると 4.5:1 に届かない） */
+  --text-color-destructive: var(--text-assertive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-text-1: var(--text-1);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-text-4: var(--text-4);
+  --color-text-inverse: var(--text-inverse);
+  --color-text-link: var(--text-link);
+  --color-text-assertive: var(--text-assertive);
+  --color-text-success: var(--text-success);
+  --color-text-warning: var(--text-warning);
+
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-overlay: var(--surface-overlay);
+
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-foreground: var(--brand-soft-foreground);
+
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-assertive-soft: var(--assertive-soft);
+
+  --color-text-info: var(--text-info);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+
+  /* 本文の font stack（並びは fonts.css の --kosensai-font-sans）*/
+  --font-sans: var(--kosensai-font-sans);
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Noto Sans Mono CJK JP', monospace;
+
+  /* 文字の大きさと行の高さ。日本語は行間を広めに（本文は 1.75 前後） */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.75rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+
+  --duration-default: 200ms;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    /* 日本語は文節の途中で折り返さない（未対応のブラウザでは通常の折り返し） */
+    word-break: auto-phrase;
+    line-break: strict;
+    overflow-wrap: anywhere;
+  }
+
+  /* 見出し・ラベルは行の長さをそろえ、文章は最後の行に1〜2文字だけ残らないようにする */
+  h1,
+  h2,
+  h3,
+  label {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* タブ・表の見出しは、途中で折り返さない */
+  [role='tab'],
+  th {
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+
+  /*
+   * iPhone・iPad の Safari は、日付・時刻の入力欄を標準のボタンとして描き、box-sizing を content-box に変える。
+   * 余白と枠の分だけ幅と高さが増え、隣の欄に重なるので、標準の見た目を外して指定した大きさに収める。
+   */
+  input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) {
+    appearance: none;
+  }
+
+  /* 標準のフォーカス表示（キーボードの操作のときだけ。マウスでは出さない） */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * half-leading の調整（charcoal の考え方）: 行の上下の余白を詰め、見出しの文字の上端と下端を
+ * 枠に合わせる。ラテン文字の大文字の高さ基準。対応していないブラウザでは何もしない。
+ * 日本語だけの行には使わない（字面の基準がずれる）。
+ */
+@utility text-trim {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Table の stack: スマホ幅（sm 未満）では、行ごとのカードにする（components/table.tsx） */
+@media (width < 40rem) {
+  .stack-table table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .stack-table thead {
+    display: none;
+  }
+
+  .stack-table tr {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .stack-table td {
+    padding: 0.125rem 0;
+    white-space: normal;
+    text-align: left;
+  }
+
+  .stack-table td[data-label] {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    width: 5.5rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  /* 見出しを出さない先頭のセル（氏名など）は、カードのタイトルとして太字にする */
+  .stack-table td[data-primary] {
+    font-weight: 600;
+    padding-bottom: 0.25rem;
+  }
+
+  /* 操作ボタンのセルは、カードの下に横並びで置く */
+  .stack-table td[data-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+  }
+
+  .stack-table td[data-actions] > * {
+    margin: 0 !important;
+  }
+}
